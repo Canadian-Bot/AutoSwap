@@ -127,10 +127,10 @@ new #[Layout('components.layouts.admin')] #[Title('Listings')] class extends Com
     </div>
 
     @if (session('status'))
-        <flux:callout variant="success" icon="check-circle" heading="{{ session('status') }}" data-test="admin-flash" />
+        <flux:callout variant="success" icon="check-circle" :heading="session('status')" data-test="admin-flash" />
     @endif
     @if (session('error'))
-        <flux:callout variant="danger" icon="exclamation-triangle" heading="{{ session('error') }}" role="alert" data-test="admin-error" />
+        <flux:callout variant="danger" icon="exclamation-triangle" :heading="session('error')" role="alert" data-test="admin-error" />
     @endif
 
     <div class="flex flex-wrap gap-2" role="tablist" aria-label="Filter listings">

@@ -73,6 +73,44 @@ new class extends Component {
     @include('partials.settings-heading')
 
     <x-settings.layout heading="Profile" subheading="Update your name and email address">
+        {{-- KYC Verification Status --}}
+        @if (auth()->user()->isVerifiedSeller() || auth()->user()->isKycVerified())
+            <div class="mb-6 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900" data-test="kyc-status">
+                <div class="flex items-center gap-3">
+                    <div class="flex size-12 shrink-0 items-center justify-center rounded-full
+                        @if (auth()->user()->isKycVerified())
+                            bg-emerald-100 text-emerald-600 dark:bg-emerald-400/20 dark:text-emerald-400
+                        @else
+                            bg-brand-100 text-brand-600 dark:bg-brand-400/20 dark:text-brand-400
+                        @endif
+                    ">
+                        @if (auth()->user()->isKycVerified())
+                            <flux:icon.shield-check class="size-6" />
+                        @else
+                            <flux:icon.check-badge class="size-6" />
+                        @endif
+                    </div>
+                    <div>
+                        <p class="font-semibold text-zinc-900 dark:text-white">
+                            @if (auth()->user()->isKycVerified())
+                                KYC Verified
+                            @else
+                                Verified Seller
+                            @endif
+                        </p>
+                        <p class="text-sm text-zinc-500">
+                            @if (auth()->user()->isKycVerified())
+                                Your identity documents have been verified by our team.
+                            @else
+                                You can list cars on AutoSwap. Complete KYC for the verification badge.
+                            @endif
+                        </p>
+                    </div>
+                </div>
+            </div>
+        @endif
+
+        <form wire:submit="updateProfileInformation" class="my-6 w-full space-y-6">
         <form wire:submit="updateProfileInformation" class="my-6 w-full space-y-6">
             <flux:input wire:model="name" label="{{ __('Name') }}" type="text" name="name" required autofocus autocomplete="name" />
 

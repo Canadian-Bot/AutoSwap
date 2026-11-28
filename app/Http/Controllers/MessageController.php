@@ -21,7 +21,7 @@ class MessageController extends Controller
 
         $conversations = Conversation::query()
             ->forUser($user->id)
-            ->with(['car.coverImage', 'offer', 'userOne', 'userTwo', 'lastMessage'])
+            ->with(['car.coverImage', 'offer', 'userOne', 'userTwo'])
             ->latest('last_message_at')
             ->paginate(20);
 
@@ -87,7 +87,7 @@ class MessageController extends Controller
             Gate::authorize('view', $offer);
         } else {
             // Direct message to seller - only authenticated users can message
-            if ($car->seller_id === $user->id) {
+            if ($car->user_id === $user->id) {
                 abort(403, 'You cannot message yourself.');
             }
         }
@@ -116,8 +116,8 @@ class MessageController extends Controller
         }
 
         $receiverId = $offer
-            ? ($user->id === $offer->buyer_id ? $offer->car->seller_id : $offer->buyer_id)
-            : $car->seller_id;
+            ? ($user->id === $offer->buyer_id ? $offer->car->user_id : $offer->buyer_id)
+            : $car->user_id;
 
         $message = Message::create([
             'car_id' => $car->id,

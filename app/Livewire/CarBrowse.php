@@ -128,7 +128,7 @@ class CarBrowse extends Component
             'price_desc' => $query->orderByDesc('price')->orderByDesc('id'),
             'year_desc' => $query->orderByDesc('year')->orderByDesc('created_at'),
             'mileage_asc' => $query->orderBy('mileage_km')->orderByDesc('id'),
-            default => $query->orderByDesc('created_at')->orderByDesc('id'),
+            default => $query->orderByFeatured()->orderByDesc('id'),
         };
     }
 
@@ -185,7 +185,9 @@ class CarBrowse extends Component
     public function render()
     {
         $cars = $this->applySort($this->filteredQuery())
-            ->with(['coverImage', 'seller'])
+            ->with(['coverImage', 'seller' => function ($q) {
+                $q->withKycVerified();
+            }])
             ->paginate(self::PER_PAGE);
 
         return view('livewire.car-browse', [

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Car;
 use App\Models\Offer;
 use App\Models\Payment;
+use App\Services\PaymentFulfillment;
 use App\Services\Paystack;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,9 +16,12 @@ class PaymentController extends Controller
 {
     private Paystack $paystack;
 
-    public function __construct(Paystack $paystack)
+    private PaymentFulfillment $fulfillment;
+
+    public function __construct(Paystack $paystack, PaymentFulfillment $fulfillment)
     {
         $this->paystack = $paystack;
+        $this->fulfillment = $fulfillment;
     }
 
     /**
@@ -34,14 +38,14 @@ class PaymentController extends Controller
         abort_if($car->user_id === $user->id, 403, 'You cannot pay for your own listing.');
 
         $data = $request->validate([
-            'type' => ['required', Rule::in(Payment::TYPES)],
+            'type' => ['required', Rule::in(['deposit', 'full'])], // featured boosts go through FeaturedPaymentController
             'offer_id' => ['nullable', 'exists:offers,id'],
             'agree' => ['required', 'accepted'],
         ]);
 
         // If offer_id provided, verify it belongs to the user and is accepted
         $offer = null;
-        if ($data['offer_id']) {
+        if (!empty($data['offer_id'])) {
             $offer = Offer::where('buyer_id', $user->id)
                 ->where('car_id', $car->id)
                 ->where('status', 'accepted')
@@ -149,10 +153,7 @@ class PaymentController extends Controller
         $result = $this->paystack->verifyTransaction($ref);
 
         if (!$result['status']) {
-            $payment->update([
-                'status' => 'failed',
-                'paystack_response' => $result,
-            ]);
+            $this->fulfillment->fail($payment, 'failed', $result);
 
             return view('payments.callback', [
                 'success' => false,
@@ -165,36 +166,17 @@ class PaymentController extends Controller
         $gatewayStatus = $transaction['status'] ?? 'failed'; // success, failed, abandoned
 
         if ($gatewayStatus === 'success') {
-            $payment->update([
-                'status' => 'success',
-                'paid_at' => now(),
-                'paystack_response' => $result,
-            ]);
+            // Reserves (deposit) or sells (full) the car; no-op if already applied (e.g. by the webhook).
+            $this->fulfillment->succeed($payment, $result);
+            $payment->refresh();
 
-            // Update car status based on payment type
-            DB::transaction(function () use ($payment, $car) {
-                $car = $payment->car()->lockForUpdate()->first();
-
-                if ($payment->isDeposit()) {
-                    // Deposit paid - reserve the car
-                    $car->update(['status' => \App\Enums\CarStatus::Reserved]);
-                } else {
-                    // Full payment - mark as sold
-                    $car->update(['status' => \App\Enums\CarStatus::Sold]);
-                }
-
-                // If there's an associated offer, update it
-                if ($payment->offer_id) {
-                    $offer = $payment->offer;
-                    if ($offer && $offer->isPending()) {
-                        // The offer should already be accepted, but just in case
-                        $offer->update([
-                            'status' => 'accepted',
-                            'responded_at' => now(),
-                        ]);
-                    }
-                }
-            });
+            if ($payment->status !== 'success') {
+                return view('payments.callback', [
+                    'success' => false,
+                    'message' => 'The amount paid did not match. Please contact support.',
+                    'payment' => $payment,
+                ]);
+            }
 
             return view('payments.callback', [
                 'success' => true,
@@ -204,10 +186,7 @@ class PaymentController extends Controller
         }
 
         // Payment failed or abandoned
-        $payment->update([
-            'status' => $gatewayStatus === 'abandoned' ? 'abandoned' : 'failed',
-            'paystack_response' => $result,
-        ]);
+        $this->fulfillment->fail($payment, $gatewayStatus, $result);
 
         return view('payments.callback', [
             'success' => false,
@@ -250,28 +229,11 @@ class PaymentController extends Controller
             return response()->json(['message' => 'Payment not found'], 404);
         }
 
-        // Update payment status based on webhook
+        // Handles every payment type (deposit, full and featured), since Paystack sends all events to one URL.
         if ($eventType === 'charge.success') {
-            $payment->update([
-                'status' => 'success',
-                'paid_at' => now(),
-                'paystack_response' => $data,
-            ]);
-
-            // Update car status
-            $car = $payment->car;
-            if ($car) {
-                if ($payment->isDeposit()) {
-                    $car->update(['status' => \App\Enums\CarStatus::Reserved]);
-                } else {
-                    $car->update(['status' => \App\Enums\CarStatus::Sold]);
-                }
-            }
+            $this->fulfillment->succeed($payment, $data);
         } else {
-            $payment->update([
-                'status' => 'failed',
-                'paystack_response' => $data,
-            ]);
+            $this->fulfillment->fail($payment, 'failed', $data);
         }
 
         return response()->json(['message' => 'Webhook processed'], 200);

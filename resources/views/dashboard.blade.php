@@ -1,3 +1,6 @@
+@extends('layouts.app')
+
+@section('content')
 @php
     $user = auth()->user();
     $notifications = $user->notifications()->latest()->limit(5)->get();
@@ -10,12 +13,20 @@
     $conversations = \App\Models\Conversation::forUser($user->id)->get();
     $unreadMessages = $conversations->sum(fn ($c) => $c->getUnreadCount($user->id));
 @endphp
-<x-layouts.app>
     <div class="flex h-full w-full flex-1 flex-col gap-6">
         {{-- Header with welcome and quick stats --}}
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <flux:heading size="xl" level="1" class="font-display">Welcome back, {{ $user->name }}</flux:heading>
+                <flux:heading size="xl" level="1" class="font-display">
+                    Welcome back, {{ $user->name }}
+                    @if ($user->isKycVerified())
+                        <flux:icon.shield-check variant="mini" class="size-5 ml-2 text-emerald-600 dark:text-emerald-400" />
+                        <span class="sr-only">KYC Verified</span>
+                    @elseif ($user->isVerifiedSeller())
+                        <flux:icon.check-badge variant="mini" class="size-5 ml-2 text-brand-600 dark:text-brand-400" />
+                        <span class="sr-only">Verified seller</span>
+                    @endif
+                </flux:heading>
                 <flux:subheading>Here's what's happening with your listings and saved cars.</flux:subheading>
             </div>
             <div class="flex items-center gap-3">
@@ -337,4 +348,4 @@
             </div>
         </div>
     </div>
-</x-layouts.app>
+@endsection

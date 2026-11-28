@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\AdCampaignController;
 use App\Http\Controllers\CarController;
 use App\Http\Controllers\ContinueToLoginController;
 use App\Http\Controllers\FavoriteController;
+use App\Http\Controllers\FeaturedPaymentController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\OfferController;
 use App\Http\Controllers\PaymentController;
@@ -55,7 +57,7 @@ Route::middleware(['auth'])->group(function () {
     Volt::route('sell/{car:slug}/edit', 'sell.listing-form')->name('sell.edit');
     Volt::route('my/listings', 'my.listings')->name('my.listings');
     Volt::route('my/saved', 'my.saved')->name('my.saved');
-    Volt::route('my/offers', 'my.offers')->name('my.offers');
+    Route::get('my/offers', \App\Livewire\My\Offers::class)->name('my.offers');
     Volt::route('my/alerts', 'my.alerts')->name('my.alerts');
 });
 
@@ -69,28 +71,53 @@ Route::middleware(['auth'])->group(function () {
     Route::post('cars/{car}/offers', [OfferController::class, 'store'])->name('cars.offers.store');
     Route::put('offers/{offer}', [OfferController::class, 'update'])->name('offers.update');
     Route::delete('offers/{offer}', [OfferController::class, 'destroy'])->name('offers.destroy');
+    Route::post('offers/{offer}/accept-counter', [OfferController::class, 'acceptCounter'])->name('offers.accept-counter');
+    Route::post('offers/{offer}/reject-counter', [OfferController::class, 'rejectCounter'])->name('offers.reject-counter');
 });
 
 // Payments
 Route::middleware(['auth'])->group(function () {
     Route::post('cars/{car}/pay', [PaymentController::class, 'initialize'])->name('cars.pay');
+    Route::post('cars/{car}/feature', [FeaturedPaymentController::class, 'initialize'])->name('cars.feature');
 });
 Route::get('payment/callback', [PaymentController::class, 'callback'])->name('payment.callback');
 Route::post('payment/webhook', [PaymentController::class, 'webhook'])->name('payment.webhook');
+Route::get('payment/featured/callback', [FeaturedPaymentController::class, 'callback'])->name('featured.payment.callback');
+Route::post('payment/featured/webhook', [FeaturedPaymentController::class, 'webhook'])->name('featured.payment.webhook');
+
+// Ad Campaigns
+Route::middleware(['auth'])->group(function () {
+    Volt::route('my/ad-campaigns', 'my.ad-campaigns')->name('my.ad-campaigns');
+    Route::post('ad-campaigns/{campaign}/pay', [AdCampaignController::class, 'initialize'])->name('ad-campaigns.pay');
+});
+Route::get('payment/ad/callback/{campaign}', [AdCampaignController::class, 'callback'])->name('ad.payment.callback');
+Route::post('payment/ad/webhook', [AdCampaignController::class, 'webhook'])->name('ad.payment.webhook');
 
 // Messages
 Route::middleware(['auth'])->group(function () {
     Route::get('messages', [MessageController::class, 'index'])->name('messages.index');
     Route::get('cars/{car}/messages', [MessageController::class, 'show'])->name('cars.messages.show');
+    Route::get('cars/{car}/messages/{offer}', [MessageController::class, 'show'])->name('cars.messages.show.offer');
     Route::post('cars/{car}/messages', [MessageController::class, 'store'])->name('cars.messages.store');
+    Route::post('cars/{car}/messages/{offer}', [MessageController::class, 'store'])->name('cars.messages.store.offer');
     Route::put('messages/{message}/read', [MessageController::class, 'markAsRead'])->name('messages.read');
 });
+
+// Reports about a listing or a person (reviewed on /admin/reports).
+Route::post('reports', [\App\Http\Controllers\ReportController::class, 'store'])
+    ->middleware(['auth', 'throttle:10,1'])
+    ->name('reports.store');
 
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
     Volt::route('', 'admin.dashboard')->name('dashboard');
     Volt::route('hero-slides', 'admin.hero-slides')->name('hero-slides');
     Volt::route('listings', 'admin.listings')->name('listings');
     Volt::route('sellers', 'admin.sellers')->name('sellers');
+    Volt::route('ad-campaigns', 'admin.ad-campaigns')->name('ad-campaigns');
+    Volt::route('payments', 'admin.payments')->name('payments');
+    Volt::route('users', 'admin.users')->name('users');
+    Volt::route('reports', 'admin.reports')->name('reports');
+    Volt::route('admins', 'admin.admins')->name('admins');
 });
 
 require __DIR__.'/auth.php';

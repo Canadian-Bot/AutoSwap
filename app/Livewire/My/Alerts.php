@@ -10,7 +10,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-#[Layout('components.layouts.app')]
+#[Layout('layouts.app')]
 #[Title('My Car Alerts')]
 class Alerts extends Component
 {

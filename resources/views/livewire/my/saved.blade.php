@@ -6,7 +6,7 @@ use Livewire\Attributes\Title;
 use Livewire\Volt\Component;
 
 /** Saved cars page: the signed-in user's favourite listings. */
-new #[Layout('components.layouts.app')] #[Title('Saved cars')] class extends Component {
+new #[Layout('layouts.app')] #[Title('Saved cars')] class extends Component {
     public function with(): array
     {
         $user = auth()->user();

@@ -1,260 +1,186 @@
 <?php
 
 use App\Enums\CarStatus;
+use App\Models\AdCampaign;
 use App\Models\Car;
 use App\Models\SellerApplication;
 use App\Models\User;
+use App\Support\AdminMetrics;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Volt\Component;
 
-/** Admin dashboard with system overview, stats, and quick actions. */
+/** Admin dashboard: real stats, trends for the chosen period, live system health and recent activity. */
 new #[Layout('components.layouts.admin')] #[Title('Admin Dashboard')] class extends Component {
+    #[Url(as: 'days')]
+    public int $days = 30;
+
     public function boot(): void
     {
         abort_unless(Gate::allows('admin'), 403);
     }
 
+    public function updatedDays(): void
+    {
+        if (! in_array($this->days, AdminMetrics::PERIODS, true)) {
+            $this->days = 30;
+        }
+    }
+
     public function with(): array
     {
-        $pendingListings = Car::query()->where('status', CarStatus::Pending)->count();
-        $pendingSellers = SellerApplication::query()->pending()->count();
-        $activeListings = Car::query()->where('status', CarStatus::Active)->count();
-        $totalUsers = User::query()->count();
-
-        $recentListings = Car::query()
-            ->with(['seller'])
-            ->latest('submitted_at')
-            ->limit(5)
-            ->get();
-
-        $recentSellers = SellerApplication::query()
-            ->with('user')
-            ->latest()
-            ->limit(5)
-            ->get();
-
-        $recentUsers = User::query()
-            ->latest()
-            ->limit(5)
-            ->get();
-
-        // Mock system health data
-        $systemHealth = [
-            'database' => ['status' => 'healthy', 'label' => 'Database', 'detail' => 'Connected, 0.02s avg'],
-            'queue' => ['status' => 'healthy', 'label' => 'Queue workers', 'detail' => '3 workers running'],
-            'cache' => ['status' => 'healthy', 'label' => 'Cache (Redis)', 'detail' => 'Hit ratio 94%'],
-            'storage' => ['status' => 'warning', 'label' => 'Storage', 'detail' => '2.1 GB / 10 GB used'],
-        ];
-
-        // Mock chart data
-        $listingsTrend = [12, 19, 8, 24, 15, 31, 22, 18, 27, 14, 33, 25, 20, 28, 16, 35, 23, 29, 17, 32, 19, 26, 13, 30, 21, 24, 18, 27, 15, 31];
-        $usersTrend = [3, 5, 2, 8, 4, 12, 6, 5, 9, 3, 11, 7, 6, 10, 4, 13, 8, 9, 5, 14, 7, 8, 4, 12, 6, 7, 5, 8, 4, 10];
-        $revenueTrend = [450, 520, 380, 680, 510, 890, 620, 550, 720, 420, 950, 680, 580, 810, 490, 1020, 650, 830, 520, 980, 580, 720, 410, 920, 640, 710, 550, 780, 480, 910];
+        $days = in_array($this->days, AdminMetrics::PERIODS, true) ? $this->days : 30;
+        $revenue = AdminMetrics::revenue($days);
+        $health = AdminMetrics::health();
 
         return [
+            'period' => $days,
+            'periods' => AdminMetrics::PERIODS,
+            'labels' => AdminMetrics::days($days),
             'stats' => [
-                'pending_listings' => $pendingListings,
-                'pending_sellers' => $pendingSellers,
-                'active_listings' => $activeListings,
-                'total_users' => $totalUsers,
+                'pending_listings' => Car::query()->where('status', CarStatus::Pending)->count(),
+                'pending_sellers' => SellerApplication::query()->pending()->count(),
+                'pending_ads' => AdCampaign::query()->pending()->count(),
+                'open_reports' => \App\Models\Report::query()->open()->count(),
+                'active_listings' => Car::query()->where('status', CarStatus::Active)->count(),
+                'total_users' => User::query()->count(),
+                'revenue' => array_sum($revenue['total']),
             ],
-            'systemHealth' => $systemHealth,
-            'recentListings' => $recentListings,
-            'recentSellers' => $recentSellers,
-            'recentUsers' => $recentUsers,
             'charts' => [
-                'listings' => $listingsTrend,
-                'users' => $usersTrend,
-                'revenue' => $revenueTrend,
+                'listings' => AdminMetrics::listings($days),
+                'users' => AdminMetrics::users($days),
+                'revenue' => $revenue['total'],
             ],
+            'revenueBySource' => [
+                'Car payments' => array_sum($revenue['payments']),
+                'Featured boosts' => array_sum($revenue['featured']),
+                'Ad campaigns' => array_sum($revenue['ads']),
+            ],
+            'systemHealth' => $health,
+            'overallHealth' => AdminMetrics::overall($health),
+            'recentListings' => Car::query()->with(['seller', 'coverImage'])->latest('created_at')->limit(5)->get(),
+            'recentSellers' => SellerApplication::query()->with('user')->latest()->limit(5)->get(),
+            'recentUsers' => User::query()->latest()->limit(5)->get(),
         ];
     }
 }; ?>
 
 <div class="flex h-full w-full flex-1 flex-col gap-6">
+    @php
+        // Full class strings so Tailwind can see them (it can't build classes assembled at runtime).
+        $tones = [
+            'amber' => ['card' => 'bg-amber-50 dark:bg-amber-400/10', 'icon' => 'text-amber-600 dark:text-amber-400', 'chip' => 'bg-amber-100 text-amber-600 group-hover:bg-amber-600 group-hover:text-white dark:bg-amber-400/20 dark:text-amber-400', 'link' => 'hover:border-amber-600/40 hover:bg-amber-50/50 dark:hover:bg-amber-400/10'],
+            'emerald' => ['card' => 'bg-emerald-50 dark:bg-emerald-400/10', 'icon' => 'text-emerald-600 dark:text-emerald-400', 'chip' => 'bg-emerald-100 text-emerald-600 dark:bg-emerald-400/20 dark:text-emerald-400', 'link' => ''],
+            'blue' => ['card' => 'bg-blue-50 dark:bg-blue-400/10', 'icon' => 'text-blue-600 dark:text-blue-400', 'chip' => 'bg-blue-100 text-blue-600 group-hover:bg-blue-600 group-hover:text-white dark:bg-blue-400/20 dark:text-blue-400', 'link' => 'hover:border-blue-600/40 hover:bg-blue-50/50 dark:hover:bg-blue-400/10'],
+            'brand' => ['card' => 'bg-brand-50 dark:bg-brand-400/10', 'icon' => 'text-brand-600 dark:text-brand-400', 'chip' => 'bg-brand-100 text-brand-600 group-hover:bg-brand-600 group-hover:text-white dark:bg-brand-400/20 dark:text-brand-400', 'link' => 'hover:border-brand-600/40 hover:bg-brand-50/50 dark:hover:bg-brand-400/10'],
+            'violet' => ['card' => 'bg-violet-50 dark:bg-violet-400/10', 'icon' => 'text-violet-600 dark:text-violet-400', 'chip' => 'bg-violet-100 text-violet-600 group-hover:bg-violet-600 group-hover:text-white dark:bg-violet-400/20 dark:text-violet-400', 'link' => 'hover:border-violet-600/40 hover:bg-violet-50/50 dark:hover:bg-violet-400/10'],
+            'red' => ['card' => 'bg-red-50 dark:bg-red-400/10', 'icon' => 'text-red-600 dark:text-red-400', 'chip' => 'bg-red-100 text-red-600 dark:bg-red-400/20 dark:text-red-400', 'link' => ''],
+        ];
+    @endphp
     {{-- Header --}}
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
             <flux:heading size="xl" level="1" class="font-display">Admin Dashboard</flux:heading>
             <flux:subheading>System overview, moderation queue, and platform health.</flux:subheading>
         </div>
-        <div class="flex items-center gap-3">
-            <flux:badge color="emerald" icon="check-circle" variant="outline" class="gap-1.5">System healthy</flux:badge>
-            <flux:button href="{{ route('home') }}" variant="ghost" icon="arrow-up-right" wire:navigate>View site</flux:button>
+        <div class="flex flex-wrap items-center gap-3">
+            @php $overallColor = ['healthy' => 'emerald', 'warning' => 'amber', 'down' => 'red'][$overallHealth]; @endphp
+            <flux:badge :color="$overallColor" :icon="$overallHealth === 'healthy' ? 'check-circle' : 'exclamation-triangle'" variant="outline" class="gap-1.5" data-test="overall-health">
+                {{ ['healthy' => 'System healthy', 'warning' => 'Needs attention', 'down' => 'System problem'][$overallHealth] }}
+            </flux:badge>
+            <div class="flex rounded-lg border border-zinc-200 p-0.5 dark:border-zinc-700" role="group" aria-label="Period">
+                @foreach ($periods as $p)
+                    <button type="button" wire:click="$set('days', {{ $p }})" aria-pressed="{{ $period === $p ? 'true' : 'false' }}" data-test="period-{{ $p }}"
+                            class="rounded-md px-3 py-1 text-sm font-medium transition {{ $period === $p ? 'bg-brand-600 text-white' : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800' }}">{{ $p }}d</button>
+                @endforeach
+            </div>
         </div>
     </div>
 
     {{-- Stats Cards Row --}}
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <flux:card class="p-5 transition hover:shadow-lg hover:border-amber-600/40 bg-zinc-50 dark:bg-zinc-900/50">
-            <div class="flex items-start justify-between">
-                <div>
-                    <p class="text-sm font-medium text-zinc-600 dark:text-zinc-400">Pending listings</p>
-                    <p class="mt-1 font-display text-3xl font-extrabold text-zinc-900 dark:text-white">{{ $stats['pending_listings'] }}</p>
-                    <p class="mt-0.5 text-xs text-zinc-500">Awaiting review</p>
+        @foreach ([
+            ['Pending review', $stats['pending_listings'].' listings', $stats['pending_sellers'].' sellers · '.$stats['pending_ads'].' ads', 'clipboard-document-check', 'amber'],
+            ['Active listings', number_format($stats['active_listings']), 'Live on the marketplace', 'rectangle-stack', 'emerald'],
+            ['Total users', number_format($stats['total_users']), 'Registered accounts', 'users', 'blue'],
+            ['Revenue ('.$period.'d)', '₦'.number_format($stats['revenue']), 'Payments, boosts and ads', 'banknotes', 'brand'],
+        ] as [$label, $value, $sub, $icon, $color])
+            <flux:card class="p-5 bg-zinc-50 dark:bg-zinc-900/50">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-sm font-medium text-zinc-600 dark:text-zinc-400">{{ $label }}</p>
+                        <p class="mt-1 font-display text-2xl font-extrabold text-zinc-900 dark:text-white" data-test="stat-{{ \Illuminate\Support\Str::slug($label) }}">{{ $value }}</p>
+                        <p class="mt-0.5 text-xs text-zinc-500">{{ $sub }}</p>
+                    </div>
+                    <div class="rounded-xl p-3 {{ $tones[$color]['card'] }}">
+                        <flux:icon :icon="$icon" class="size-6 {{ $tones[$color]['icon'] }}" />
+                    </div>
                 </div>
-                <div class="rounded-xl bg-amber-50 p-3 dark:bg-amber-400/10">
-                    <flux:icon.clipboard-document-check class="size-6 text-amber-600 dark:text-amber-400" />
-                </div>
-            </div>
-        </flux:card>
-
-        <flux:card class="p-5 transition hover:shadow-lg hover:border-blue-600/40 bg-zinc-50 dark:bg-zinc-900/50">
-            <div class="flex items-start justify-between">
-                <div>
-                    <p class="text-sm font-medium text-zinc-600 dark:text-zinc-400">Pending sellers</p>
-                    <p class="mt-1 font-display text-3xl font-extrabold text-zinc-900 dark:text-white">{{ $stats['pending_sellers'] }}</p>
-                    <p class="mt-0.5 text-xs text-zinc-500">Awaiting verification</p>
-                </div>
-                <div class="rounded-xl bg-blue-50 p-3 dark:bg-blue-400/10">
-                    <flux:icon.user-plus class="size-6 text-blue-600 dark:text-blue-400" />
-                </div>
-            </div>
-        </flux:card>
-
-        <flux:card class="p-5 transition hover:shadow-lg hover:border-emerald-600/40 bg-zinc-50 dark:bg-zinc-900/50">
-            <div class="flex items-start justify-between">
-                <div>
-                    <p class="text-sm font-medium text-zinc-600 dark:text-zinc-400">Active listings</p>
-                    <p class="mt-1 font-display text-3xl font-extrabold text-zinc-900 dark:text-white">{{ $stats['active_listings'] }}</p>
-                    <p class="mt-0.5 text-xs text-zinc-500">Live on marketplace</p>
-                </div>
-                <div class="rounded-xl bg-emerald-50 p-3 dark:bg-emerald-400/10">
-                    <flux:icon.rectangle-stack class="size-6 text-emerald-600 dark:text-emerald-400" />
-                </div>
-            </div>
-        </flux:card>
-
-        <flux:card class="p-5 transition hover:shadow-lg hover:border-brand-600/40 bg-zinc-50 dark:bg-zinc-900/50">
-            <div class="flex items-start justify-between">
-                <div>
-                    <p class="text-sm font-medium text-zinc-600 dark:text-zinc-400">Total users</p>
-                    <p class="mt-1 font-display text-3xl font-extrabold text-zinc-900 dark:text-white">{{ number_format($stats['total_users']) }}</p>
-                    <p class="mt-0.5 text-xs text-zinc-500">Registered accounts</p>
-                </div>
-                <div class="rounded-xl bg-brand-50 p-3 dark:bg-brand-400/10">
-                    <flux:icon.users class="size-6 text-brand-600 dark:text-brand-400" />
-                </div>
-            </div>
-        </flux:card>
+            </flux:card>
+        @endforeach
     </div>
 
     {{-- Main Grid --}}
     <div class="grid gap-6 lg:grid-cols-3">
-        {{-- Left Column: Charts --}}
-        <div class="lg:col-span-2 space-y-6">
-            {{-- Listings Trend Chart --}}
-            <flux:card class="p-5 bg-zinc-50 dark:bg-zinc-900/50">
-                <div class="flex items-center justify-between">
-                    <flux:heading size="lg">Listings submitted (30 days)</flux:heading>
-                    <flux:badge color="amber" variant="outline">Trend</flux:badge>
-                </div>
-                <div class="mt-4 h-48 relative" aria-label="Listings trend chart">
-                    @php
-                        $listingsData = $charts['listings'];
-                        $listingsMax = max($listingsData);
-                    @endphp
-                    <div class="flex h-full items-end justify-between gap-1">
-                        @foreach ($listingsData as $index => $value)
-                            @php $height = ($value / $listingsMax) * 100; @endphp
-                            <div class="flex-1 flex items-end" title="Day {{ $index + 1 }}: {{ $value }} listings">
-                                <div class="w-full rounded-t transition-all hover:bg-amber-500/80"
-                                     style="height: {{ $height }}%; background: linear-gradient(to top, #d97706, #f59e0b);"
-                                     role="img" aria-label="Day {{ $index + 1 }}: {{ $value }} listings"></div>
+        <div class="space-y-6 lg:col-span-2">
+            @foreach ([
+                ['listings', 'New listings', 'listing', 'from-amber-600 to-amber-400', false],
+                ['users', 'New users', 'user', 'from-blue-600 to-blue-400', false],
+                ['revenue', 'Revenue', '', 'from-emerald-600 to-emerald-400', true],
+            ] as [$key, $title, $unit, $gradient, $money])
+                @php
+                    $series = $charts[$key];
+                    $max = max(1, max($series));
+                    $sum = array_sum($series);
+                    $dates = array_keys($labels);
+                @endphp
+                <flux:card class="p-5 bg-zinc-50 dark:bg-zinc-900/50" data-test="chart-{{ $key }}">
+                    <div class="flex items-center justify-between">
+                        <flux:heading size="lg">{{ $title }} ({{ $period }} days)</flux:heading>
+                        <span class="text-sm font-semibold text-zinc-700 dark:text-zinc-300">{{ $money ? '₦'.number_format($sum) : number_format($sum).' total' }}</span>
+                    </div>
+                    @if ($key === 'revenue')
+                        <p class="mt-1 text-xs text-zinc-500">
+                            @foreach ($revenueBySource as $source => $amount)
+                                {{ $source }}: ₦{{ number_format($amount) }}@if (! $loop->last) · @endif
+                            @endforeach
+                        </p>
+                    @endif
+                    <div class="mt-4 h-40">
+                        @if ($sum == 0)
+                            <div class="flex h-full items-center justify-center rounded-lg border border-dashed border-zinc-300 text-sm text-zinc-500 dark:border-zinc-700">Nothing in this period yet</div>
+                        @else
+                            <div class="flex h-full items-end gap-px">
+                                @foreach ($series as $date => $value)
+                                    @php $label = $labels[$date].': '.($money ? '₦'.number_format($value) : $value.' '.\Illuminate\Support\Str::plural($unit, $value)); @endphp
+                                    <div class="flex h-full flex-1 items-end" title="{{ $label }}">
+                                        <div class="w-full rounded-t bg-gradient-to-t {{ $gradient }} {{ $value > 0 ? 'min-h-1' : '' }}" style="height: {{ round($value / $max * 100, 1) }}%" role="img" aria-label="{{ $label }}"></div>
+                                    </div>
+                                @endforeach
                             </div>
-                        @endforeach
+                        @endif
                     </div>
-                    <div class="mt-3 flex items-center justify-between text-xs text-zinc-500">
-                        <span>Day 1</span><span>Day 15</span><span>Day 30</span>
-                    </div>
-                </div>
-            </flux:card>
-
-            {{-- Users & Revenue Charts Row --}}
-            <div class="grid gap-4 sm:grid-cols-2">
-                <flux:card class="p-5 bg-zinc-50 dark:bg-zinc-900/50">
-                    <div class="flex items-center justify-between">
-                        <flux:heading size="lg">New users (30 days)</flux:heading>
-                        <flux:badge color="brand" variant="outline">Trend</flux:badge>
-                    </div>
-                    <div class="mt-4 h-48 relative" aria-label="Users trend chart">
-                        @php
-                            $usersData = $charts['users'];
-                            $usersMax = max($usersData);
-                        @endphp
-                        <div class="flex h-full items-end justify-between gap-1">
-                            @foreach ($usersData as $index => $value)
-                                @php $height = ($value / $usersMax) * 100; @endphp
-                                <div class="flex-1 flex items-end" title="Day {{ $index + 1 }}: {{ $value }} users">
-                                    <div class="w-full rounded-t transition-all hover:bg-brand-500/80"
-                                         style="height: {{ $height }}%; background: linear-gradient(to top, #2563eb, #3b82f6);"
-                                         role="img" aria-label="Day {{ $index + 1 }}: {{ $value }} users"></div>
-                                </div>
-                            @endforeach
-                        </div>
-                        <div class="mt-3 flex items-center justify-between text-xs text-zinc-500">
-                            <span>Day 1</span><span>Day 15</span><span>Day 30</span>
-                        </div>
+                    <div class="mt-2 flex justify-between text-xs text-zinc-500">
+                        <span>{{ $labels[$dates[0]] }}</span><span>{{ $labels[$dates[intdiv(count($dates), 2)]] }}</span><span>Today</span>
                     </div>
                 </flux:card>
-
-                <flux:card class="p-5 bg-zinc-50 dark:bg-zinc-900/50">
-                    <div class="flex items-center justify-between">
-                        <flux:heading size="lg">Listing fees revenue (30 days)</flux:heading>
-                        <flux:badge color="emerald" variant="outline">₦</flux:badge>
-                    </div>
-                    <div class="mt-4 h-48 relative" aria-label="Revenue chart">
-                        @php
-                            $revenueData = $charts['revenue'];
-                            $revenueMax = max($revenueData);
-                        @endphp
-                        <div class="flex h-full items-end justify-between gap-1">
-                            @foreach ($revenueData as $index => $value)
-                                @php $height = ($value / $revenueMax) * 100; @endphp
-                                <div class="flex-1 flex items-end" title="Day {{ $index + 1 }}: ₦{{ number_format($value * 1000) }}">
-                                    <div class="w-full rounded-t transition-all hover:bg-emerald-500/80"
-                                         style="height: {{ $height }}%; background: linear-gradient(to top, #059669, #10b981);"
-                                         role="img" aria-label="Day {{ $index + 1 }}: ₦{{ number_format($value * 1000) }}"></div>
-                                </div>
-                            @endforeach
-                        </div>
-                        <div class="mt-3 flex items-center justify-between text-xs text-zinc-500">
-                            <span>Day 1</span><span>Day 15</span><span>Day 30</span>
-                        </div>
-                    </div>
-                </flux:card>
-            </div>
+            @endforeach
 
             {{-- System Health --}}
             <flux:card class="p-5 bg-zinc-50 dark:bg-zinc-900/50">
                 <flux:heading size="lg">System health</flux:heading>
-                <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div class="mt-4 grid gap-3 sm:grid-cols-2" data-test="system-health">
                     @foreach ($systemHealth as $key => $health)
-                        <div class="group flex items-start gap-3 rounded-xl border border-zinc-200 p-4 transition hover:border-brand-600/40 hover:bg-brand-50/50 dark:border-zinc-700 dark:hover:bg-brand-400/10 dark:bg-zinc-900/50">
-                            <div class="flex size-11 shrink-0 items-center justify-center rounded-lg
-                                @if ($health['status'] === 'healthy')
-                                    bg-emerald-100 text-emerald-600 dark:bg-emerald-400/20 dark:text-emerald-400
-                                @else
-                                    bg-amber-100 text-amber-600 dark:bg-amber-400/20 dark:text-amber-400
-                                @endif
-                                group-hover:bg-emerald-600 group-hover:text-white">
+                        @php $c = ['healthy' => 'emerald', 'warning' => 'amber', 'down' => 'red'][$health['status']]; @endphp
+                        <div class="flex items-start gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-700" data-test="health-{{ $key }}">
+                            <div class="flex size-10 shrink-0 items-center justify-center rounded-lg {{ $tones[$c]['chip'] }}">
                                 <flux:icon :icon="$health['status'] === 'healthy' ? 'check-badge' : 'exclamation-triangle'" class="size-5" />
                             </div>
-                            <div class="min-w-0 flex-1">
+                            <div class="min-w-0">
                                 <p class="font-medium text-zinc-900 dark:text-white">{{ $health['label'] }}</p>
                                 <p class="text-sm text-zinc-600 dark:text-zinc-400">{{ $health['detail'] }}</p>
-                                <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                                    @php($width = $health['status'] === 'healthy' ? '90%' : '70%')
-                                    <div class="h-full rounded-full transition-all
-                                        @if ($health['status'] === 'healthy')
-                                            bg-emerald-500
-                                        @else
-                                            bg-amber-500
-                                        @endif"
-                                         style="width: {{ $width }}"></div>
-                                </div>
                             </div>
                         </div>
                     @endforeach
@@ -262,109 +188,88 @@ new #[Layout('components.layouts.admin')] #[Title('Admin Dashboard')] class exte
             </flux:card>
         </div>
 
-        {{-- Right Column: Quick Actions & Recent Activity --}}
+        {{-- Right Column --}}
         <div class="space-y-6">
-            {{-- Quick Actions --}}
             <flux:card class="p-5 bg-zinc-50 dark:bg-zinc-900/50">
                 <flux:heading size="lg">Quick actions</flux:heading>
                 <div class="mt-4 grid gap-3">
-                    <a href="{{ route('admin.listings') }}" wire:navigate class="group flex items-center gap-3 rounded-xl border border-zinc-200 p-4 transition hover:border-amber-600/40 hover:bg-amber-50/50 dark:border-zinc-700 dark:hover:bg-amber-400/10">
-                        <div class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-600 dark:bg-amber-400/20 dark:text-amber-400 group-hover:bg-amber-600 group-hover:text-white">
-                            <flux:icon.clipboard-document-check class="size-5" />
-                        </div>
-                        <div>
-                            <p class="font-medium text-zinc-900 dark:text-white">Review listings</p>
-                            <p class="text-sm text-zinc-500">{{ $stats['pending_listings' ]}} pending approval</p>
-                        </div>
-                    </a>
-                    <a href="{{ route('admin.sellers') }}" wire:navigate class="group flex items-center gap-3 rounded-xl border border-zinc-200 p-4 transition hover:border-blue-600/40 hover:bg-blue-50/50 dark:border-zinc-700 dark:hover:bg-blue-400/10">
-                        <div class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-600 dark:bg-blue-400/20 dark:text-blue-400 group-hover:bg-blue-600 group-hover:text-white">
-                            <flux:icon.user-plus class="size-5" />
-                        </div>
-                        <div>
-                            <p class="font-medium text-zinc-900 dark:text-white">Review sellers</p>
-                            <p class="text-sm text-zinc-500">{{ $stats['pending_sellers'] }} pending verification</p>
-                        </div>
-                    </a>
-                    <a href="{{ route('admin.hero-slides') }}" wire:navigate class="group flex items-center gap-3 rounded-xl border border-zinc-200 p-4 transition hover:border-brand-600/40 hover:bg-brand-50/50 dark:border-zinc-700 dark:hover:bg-brand-400/10">
-                        <div class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-brand-600 dark:bg-brand-400/20 dark:text-brand-400 group-hover:bg-brand-600 group-hover:text-white">
-                            <flux:icon.photo class="size-5" />
-                        </div>
-                        <div>
-                            <p class="font-medium text-zinc-900 dark:text-white">Manage hero slides</p>
-                            <p class="text-sm text-zinc-500">Homepage carousel</p>
-                        </div>
-                    </a>
-                    <a href="{{ route('home') }}" target="_blank" class="group flex items-center gap-3 rounded-xl border border-zinc-200 p-4 transition hover:border-emerald-600/40 hover:bg-emerald-50/50 dark:border-zinc-700 dark:hover:bg-emerald-400/10">
-                        <div class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600 dark:bg-emerald-400/20 dark:text-emerald-400 group-hover:bg-emerald-600 group-hover:text-white">
-                            <flux:icon.arrow-up-right class="size-5" />
-                        </div>
-                        <div>
-                            <p class="font-medium text-zinc-900 dark:text-white">View live site</p>
-                            <p class="text-sm text-zinc-500">Open marketplace in new tab</p>
-                        </div>
-                    </a>
-                </div>
-            </flux:card>
-
-            {{-- Recent Activity Tabs --}}
-            <flux:card class="p-5 bg-zinc-50 dark:bg-zinc-900/50">
-                <flux:heading size="lg">Recent activity</flux:heading>
-
-                <div class="mt-4 border-b border-zinc-200 dark:border-zinc-800" role="tablist">
-                    <button type="button" role="tab" aria-selected="true" class="px-1 py-2 text-sm font-medium text-brand-700 border-b-2 border-brand-600 dark:text-brand-400 dark:border-brand-400">Listings</button>
-                    <button type="button" role="tab" aria-selected="false" class="px-1 py-2 text-sm font-medium text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200">Sellers</button>
-                    <button type="button" role="tab" aria-selected="false" class="px-1 py-2 text-sm font-medium text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200">Users</button>
-                </div>
-
-                <div class="mt-4">
-                    {{-- Recent Listings --}}
-                    <div class="space-y-3" role="tabpanel">
-                        @if ($recentListings->isEmpty())
-                            <p class="text-sm text-zinc-500 text-center py-4">No recent listings</p>
-                        @else
-                            @foreach ($recentListings as $car)
-                                <div class="flex items-center gap-3 rounded-lg p-3 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/50">
-                                    <div class="aspect-[3/2] w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-800">
-                                        @if ($car->coverThumbUrl())
-                                            <img src="{{ $car->coverThumbUrl() }}" alt="" class="size-full object-cover" loading="lazy">
-                                        @endif
-                                    </div>
-                                    <div class="min-w-0 flex-1">
-                                        <a href="{{ route('cars.show', $car) }}" target="_blank" class="font-medium text-zinc-900 hover:text-brand-700 truncate dark:text-white">{{ $car->title }}</a>
-                                        <p class="text-xs text-zinc-500">
-                                            <flux:badge size="xs" :color="$car->status->color()">{{ $car->status->label() }}</flux:badge>
-                                            by {{ $car->seller?->name ?? 'Unknown' }}
-                                        </p>
-                                    </div>
-                                    <flux:button size="sm" variant="ghost" icon="pencil" href="{{ route('admin.listings') }}#car-{{ $car->id }}" wire:navigate />
-                                </div>
-                            @endforeach
-                        @endif
-                    </div>
-                </div>
-            </flux:card>
-
-            {{-- Recent Seller Applications --}}
-            <flux:card class="p-5 bg-zinc-50 dark:bg-zinc-900/50">
-                <flux:heading size="lg">Recent seller applications</flux:heading>
-                <div class="mt-4 space-y-3">
-                    @if ($recentSellers->isEmpty())
-                        <p class="text-sm text-zinc-500 text-center py-4">No seller applications</p>
-                    @else
-                        @foreach ($recentSellers as $app)
-                            <div class="flex items-center gap-3 rounded-lg p-3 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/50">
-                                <div class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
-                                    <flux:icon.user class="size-5" />
-                                </div>
-                                <div class="min-w-0 flex-1">
-                                    <p class="font-medium text-zinc-900 dark:text-white">{{ $app->user->name }}</p>
-                                    <p class="text-xs text-zinc-500">{{ $app->user->email }} · {{ $app->created_at->diffForHumans() }}</p>
-                                </div>
-                                <flux:badge size="sm" :color="match($app->status) { 'pending' => 'amber', 'approved' => 'emerald', 'rejected' => 'rose', default => 'zinc' }">{{ ucfirst($app->status) }}</flux:badge>
+                    @foreach ([
+                        [route('admin.listings'), 'Review listings', $stats['pending_listings'].' pending approval', 'clipboard-document-check', 'amber'],
+                        [route('admin.sellers'), 'Review sellers', $stats['pending_sellers'].' pending verification', 'user-plus', 'blue'],
+                        [route('admin.reports'), 'Review reports', $stats['open_reports'].' open', 'flag', 'red'],
+                        [route('admin.ad-campaigns'), 'Review ad campaigns', $stats['pending_ads'].' pending review', 'megaphone', 'violet'],
+                        [route('admin.payments'), 'Payments', '₦'.number_format($stats['revenue']).' collected in '.$period.' days', 'banknotes', 'emerald'],
+                        [route('admin.hero-slides'), 'Manage hero slides', 'Homepage carousel', 'photo', 'brand'],
+                    ] as [$href, $title, $sub, $icon, $color])
+                        <a href="{{ $href }}" wire:navigate class="group flex items-center gap-3 rounded-xl border border-zinc-200 p-4 transition dark:border-zinc-700 {{ $tones[$color]['link'] }}">
+                            <div class="flex size-11 shrink-0 items-center justify-center rounded-lg {{ $tones[$color]['chip'] }}">
+                                <flux:icon :icon="$icon" class="size-5" />
                             </div>
-                        @endforeach
-                    @endif
+                            <div>
+                                <p class="font-medium text-zinc-900 dark:text-white">{{ $title }}</p>
+                                <p class="text-sm text-zinc-500">{{ $sub }}</p>
+                            </div>
+                        </a>
+                    @endforeach
+                </div>
+            </flux:card>
+
+            {{-- Recent activity with working tabs --}}
+            <flux:card class="p-5 bg-zinc-50 dark:bg-zinc-900/50" x-data="{ tab: 'listings' }">
+                <flux:heading size="lg">Recent activity</flux:heading>
+                <div class="mt-4 flex gap-4 border-b border-zinc-200 dark:border-zinc-800" role="tablist">
+                    @foreach (['listings' => 'Listings', 'sellers' => 'Sellers', 'users' => 'Users'] as $t => $tLabel)
+                        <button type="button" role="tab" x-on:click="tab = '{{ $t }}'" :aria-selected="tab === '{{ $t }}'"
+                                :class="tab === '{{ $t }}' ? 'border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400'"
+                                class="-mb-px border-b-2 px-1 py-2 text-sm font-medium">{{ $tLabel }}</button>
+                    @endforeach
+                </div>
+
+                <div class="mt-4 space-y-2" role="tabpanel" x-show="tab === 'listings'">
+                    @forelse ($recentListings as $car)
+                        <div class="flex items-center gap-3 rounded-lg p-2 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/50">
+                            <div class="aspect-[3/2] w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-800">
+                                @if ($car->coverThumbUrl())
+                                    <img src="{{ $car->coverThumbUrl() }}" alt="" class="size-full object-cover" loading="lazy">
+                                @endif
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <a href="{{ route('cars.show', $car) }}" target="_blank" class="block truncate font-medium text-zinc-900 hover:text-brand-700 dark:text-white">{{ $car->title }}</a>
+                                <p class="text-xs text-zinc-500"><flux:badge size="sm" :color="$car->status->color()">{{ $car->status->label() }}</flux:badge> by {{ $car->seller?->name ?? 'Unknown' }}</p>
+                            </div>
+                        </div>
+                    @empty
+                        <p class="py-4 text-center text-sm text-zinc-500">No listings yet</p>
+                    @endforelse
+                </div>
+
+                <div class="mt-4 space-y-2" role="tabpanel" x-show="tab === 'sellers'" x-cloak>
+                    @forelse ($recentSellers as $app)
+                        <div class="flex items-center gap-3 rounded-lg p-2">
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate font-medium text-zinc-900 dark:text-white">{{ $app->user?->name }}</p>
+                                <p class="text-xs text-zinc-500">{{ $app->created_at->diffForHumans() }}</p>
+                            </div>
+                            <flux:badge size="sm" :color="match($app->status) { 'pending' => 'amber', 'approved' => 'emerald', 'rejected' => 'rose', default => 'zinc' }">{{ ucfirst($app->status) }}</flux:badge>
+                        </div>
+                    @empty
+                        <p class="py-4 text-center text-sm text-zinc-500">No seller applications</p>
+                    @endforelse
+                </div>
+
+                <div class="mt-4 space-y-2" role="tabpanel" x-show="tab === 'users'" x-cloak>
+                    @forelse ($recentUsers as $u)
+                        <div class="flex items-center gap-3 rounded-lg p-2">
+                            <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-zinc-200 text-xs font-semibold text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200">{{ $u->initials() }}</div>
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate font-medium text-zinc-900 dark:text-white">{{ $u->name }}</p>
+                                <p class="truncate text-xs text-zinc-500">{{ $u->email }} · joined {{ $u->created_at->diffForHumans() }}</p>
+                            </div>
+                            <flux:badge size="sm" color="zinc">{{ $u->roleLabel() }}</flux:badge>
+                        </div>
+                    @empty
+                        <p class="py-4 text-center text-sm text-zinc-500">No users yet</p>
+                    @endforelse
                 </div>
             </flux:card>
         </div>

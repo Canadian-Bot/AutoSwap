@@ -36,7 +36,9 @@ class AdminSellersTest extends TestCase
         Volt::test('admin.sellers')->assertForbidden();
         $this->assertNull($app->user->fresh()->verified_at);
 
-        $this->actingAs(User::factory()->admin()->create())->get('/admin/sellers')->assertOk()
+        $this->actingAs(User::factory()->admin()->create());
+        Volt::test('admin.sellers')
+            ->assertOk()
             ->assertSee('Ada Applicant')->assertSee('Ada Motors')->assertSee('Ten years in Berger.')
             ->assertSee('data-test="account-age"', false);
     }
@@ -65,8 +67,9 @@ class AdminSellersTest extends TestCase
 
     public function test_admin_rejects_with_a_required_note(): void
     {
-        $this->actingAs(User::factory()->admin()->create());
+        $admin = User::factory()->admin()->create();
         $app = $this->application();
+        $this->actingAs($admin);
 
         Volt::test('admin.sellers')
             ->call('startReject', $app->id)

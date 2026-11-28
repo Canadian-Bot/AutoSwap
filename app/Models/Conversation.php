@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Conversation extends Model
 {
@@ -53,6 +54,15 @@ class Conversation extends Model
     public function getOtherUser(int $currentUserId): ?User
     {
         return $this->user_one_id === $currentUserId ? $this->userTwo : $this->userOne;
+    }
+
+    /**
+     * Get the last message for this conversation.
+     * Since messages don't have a conversation_id, we query by matching car_id, user IDs, and offer_id.
+     */
+    public function lastMessage()
+    {
+        return $this->morphOne(Message::class, 'conversation')->latest('created_at');
     }
 
     public function getUnreadCount(int $currentUserId): int

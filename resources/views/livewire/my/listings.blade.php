@@ -6,7 +6,11 @@ use Livewire\Attributes\Title;
 use Livewire\Volt\Component;
 
 /** Interim "My listings" page: the signed-in user's cars with their review status. */
-new #[Layout('components.layouts.app')] #[Title('My listings')] class extends Component {
+new #[Layout('layouts.app')] #[Title('My listings')] class extends Component {
+    public bool $agree = false;
+    public ?int $carId = null;
+    public string $selectedCarTitle = '';
+
     public function with(): array
     {
         $user = auth()->user();
@@ -14,7 +18,65 @@ new #[Layout('components.layouts.app')] #[Title('My listings')] class extends Co
         return [
             'cars' => $user->cars()->with('coverImage')->latest('updated_at')->get(),
             'canCreate' => $user->can('create', \App\Models\Car::class),
+            'featuredPrice' => config('autoswap.featured_price', 50000),
         ];
+    }
+
+    public function openFeaturedModal(int $carId, string $carTitle): void
+    {
+        $car = \App\Models\Car::findOrFail($carId);
+
+        // Authorization checks
+        abort_unless($car->user_id === auth()->id(), 403);
+        abort_unless(auth()->user()->isVerifiedSeller(), 403);
+        abort_unless(in_array($car->status->value, \App\Enums\CarStatus::publiclyVisible(), true), 403);
+        abort_if($car->isCurrentlyFeatured(), 403, 'This car is already featured.');
+
+        $this->carId = $carId;
+        $this->selectedCarTitle = $carTitle;
+        $this->agree = false;
+        $this->resetValidation();
+        $this->modal('featured-payment')->show();
+    }
+
+    public function confirmFeaturedPayment(): void
+    {
+        $this->validate([
+            'carId' => ['required', 'exists:cars,id'],
+            'agree' => ['required', 'accepted'],
+        ]);
+
+        $car = \App\Models\Car::findOrFail($this->carId);
+
+        // Authorization checks
+        abort_unless($car->user_id === auth()->id(), 403);
+        abort_unless(auth()->user()->isVerifiedSeller(), 403);
+        abort_unless(in_array($car->status->value, \App\Enums\CarStatus::publiclyVisible(), true), 403);
+        abort_if($car->isCurrentlyFeatured(), 403, 'This car is already featured.');
+
+        // Initialize Paystack payment via AJAX
+        $this->js("
+            fetch('" . route('cars.feature', $car) . "', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content,
+                    'Accept': 'application/json',
+                },
+                body: JSON.stringify({ agree: true })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success && data.authorization_url) {
+                    window.location.href = data.authorization_url;
+                } else {
+                    alert(data.message || 'Failed to initialize payment');
+                }
+            })
+            .catch(() => alert('An error occurred. Please try again.'));
+        ");
+
+        $this->modal('featured-payment')->close();
     }
 }; ?>
 
@@ -59,9 +121,50 @@ new #[Layout('components.layouts.app')] #[Title('My listings')] class extends Co
                             <flux:button size="sm" icon="pencil-square" href="{{ route('sell.edit', $car) }}" wire:navigate>Edit</flux:button>
                         @endcan
                         <flux:button size="sm" variant="ghost" icon="eye" href="{{ route('cars.show', $car) }}">View</flux:button>
+
+                        {{-- Make Featured button for active, non-featured cars --}}
+                        @if ($car->status === CarStatus::Active && ! $car->isCurrentlyFeatured() && auth()->user()->isVerifiedSeller())
+                            <flux:button
+                                size="sm"
+                                variant="outline"
+                                icon="star"
+                                wire:click="openFeaturedModal({{ $car->id }}, '{{ $car->title }}')"
+                            >Make Featured</flux:button>
+                        @endif
+
+                        @if ($car->isCurrentlyFeatured())
+                            <flux:badge size="sm" color="amber" variant="outline" icon="star">
+                                Featured ({{ $car->featuredDaysRemaining() }} days left)
+                            </flux:badge>
+                        @endif
                     </div>
                 </li>
             @endforeach
         </ul>
     @endif
+
+    {{-- Featured Payment Modal --}}
+    <flux:modal name="featured-payment" class="w-full max-w-md">
+        <form wire:submit="confirmFeaturedPayment" class="space-y-5">
+            <div>
+                <flux:heading size="lg">Make listing featured</flux:heading>
+                <flux:subheading>Boost "{{ $selectedCarTitle }}" to the top of search results for 30 days.</flux:subheading>
+            </div>
+
+            <input type="hidden" name="car_id" value="{{ $carId }}">
+
+            <p class="text-sm text-zinc-600 dark:text-zinc-400">
+                Price: <x-naira :kobo="$featuredPrice * 100" class="font-semibold text-brand-700 dark:text-brand-400" /> for 30 days.
+                Your listing will appear at the top of search results and on the homepage featured section.
+            </p>
+
+            <flux:checkbox wire:model="agree" label="I understand this is a paid feature and the fee is non-refundable once the listing is featured." />
+
+            <div class="flex justify-end gap-2 pt-2">
+                <flux:modal.close><flux:button variant="ghost">Cancel</flux:button></flux:modal.close>
+                {{-- Enabled client-side as soon as the box is ticked; the server still validates "agree" on submit. --}}
+                <flux:button type="submit" variant="primary" icon="star" x-bind:disabled="! $wire.agree" data-test="pay-feature">Pay & Feature Listing</flux:button>
+            </div>
+        </form>
+    </flux:modal>
 </div>

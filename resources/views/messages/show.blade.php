@@ -1,4 +1,4 @@
-@extends('components.layouts.app')
+@extends('layouts.app')
 
 @section('title', 'Messages: ' . $car->title)
 
@@ -56,7 +56,7 @@
                                 </span>
                                 <span>{{ $message->created_at->diffForHumans() }}</span>
                                 @if ($message->sender_id === auth()->id() && $message->is_read)
-                                    <flux:icon class="size-3.5 text-brand-600" name="check-badge" title="Read" />
+                                    <flux:icon class="size-3.5 text-brand-600" name="check-circle" title="Read" />
                                 @elseif ($message->sender_id === auth()->id())
                                     <flux:icon class="size-3.5 text-zinc-400" name="check" title="Sent" />
                                 @endif
@@ -73,7 +73,7 @@
                                             </a>
                                         @else
                                             <a href="{{ asset('storage/' . $att['path']) }}" target="_blank" class="inline-flex items-center gap-1 px-3 py-1.5 text-sm text-zinc-700 bg-zinc-100 rounded-lg dark:bg-zinc-800 dark:text-zinc-300">
-                                                <flux:icon class="size-4" name="document" />
+                                                <flux:icon class="size-4" name="file-text" />
                                                 {{ $att['name'] }}
                                             </a>
                                         @endif
@@ -101,7 +101,7 @@
                 </div>
                 <div class="flex gap-2">
                     <label class="flux:button variant="outline" size="sm" :class="{ 'opacity-50 cursor-not-allowed' : attachments.length >= 5 }" @click.prevent="$refs.fileInput.click()">
-                        <flux:icon class="size-4" name="paperclip" />
+                        <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486l6.586-6.586a2 2 0 112.828 2.828l-6.414 6.586a4 4 0 01-5.656-5.656z"></path></svg>
                         Attach
                     </label>
                     <input type="file" x-ref="fileInput" @change="addAttachments($event)" multiple accept="image/*,application/pdf" class="hidden" :disabled="attachments.length >= 5">

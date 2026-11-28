@@ -37,6 +37,16 @@
                     <flux:icon.arrows-right-left variant="micro" class="size-3.5" /> Swap
                 </span>
             @endif
+            @if ($car->isCurrentlyFeatured())
+                <span class="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-white shadow">
+                    <flux:icon.star variant="micro" class="size-3.5" /> Featured
+                </span>
+            @endif
+            @if ($car->relationLoaded('seller') && $car->seller?->isKycVerified())
+                <span class="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-white shadow">
+                    <flux:icon.shield-check variant="micro" class="size-3.5" /> KYC Verified
+                </span>
+            @endif
         </div>
 
         <span class="absolute right-3 bottom-3 rounded-md bg-zinc-950/70 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur">

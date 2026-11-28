@@ -51,4 +51,10 @@ enum CarStatus: string
     {
         return ! in_array($this, self::publicDetail(), true);
     }
+
+    /** Whether this status is publicly visible in listings. */
+    public function isPubliclyVisible(): bool
+    {
+        return in_array($this->value, self::publiclyVisible(), true);
+    }
 }

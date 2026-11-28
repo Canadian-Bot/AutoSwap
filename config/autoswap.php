@@ -41,4 +41,7 @@ return [
 
     // Deposit percentage for car reservations (e.g., 20 means 20% deposit)
     'deposit_percent' => (int) env('PAYSTACK_DEPOSIT_PERCENT', 20),
+
+    // Featured listing price in naira (30 days)
+    'featured_price' => (int) env('AUTOSWAP_FEATURED_PRICE', 50000),
 ];

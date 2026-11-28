@@ -24,6 +24,7 @@ class Car extends Model
         'user_id', 'slug', 'title', 'make', 'model', 'year', 'price', 'previous_price', 'mileage_km',
         'condition', 'transmission', 'fuel_type', 'body_type', 'color', 'state', 'city',
         'vin', 'description', 'open_to_swap', 'swap_preferences', 'featured', 'status', 'views',
+        'featured_until', 'featured_paid_at',
     ];
 
     protected function casts(): array
@@ -41,6 +42,8 @@ class Car extends Model
             'status' => CarStatus::class,
             'submitted_at' => 'datetime',
             'approved_at' => 'datetime',
+            'featured_until' => 'datetime',
+            'featured_paid_at' => 'datetime',
         ];
     }
 
@@ -86,6 +89,12 @@ class Car extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
+    /** Reports users filed about this listing. */
+    public function reports(): \Illuminate\Database\Eloquent\Relations\MorphMany
+    {
+        return $this->morphMany(Report::class, 'reportable');
+    }
+
     /** Admin who approved the listing. */
     public function approver(): BelongsTo
     {
@@ -122,6 +131,52 @@ class Car extends Model
     public function scopeFeatured(Builder $query): Builder
     {
         return $query->where('featured', true);
+    }
+
+    /** Cars currently featured (featured=true and featured_until in future). */
+    public function scopeCurrentlyFeatured(Builder $query): Builder
+    {
+        return $query->where('featured', true)
+            ->whereNotNull('featured_until')
+            ->where('featured_until', '>', now());
+    }
+
+    /** Cars with expired featured status. */
+    public function scopeFeaturedExpired(Builder $query): Builder
+    {
+        return $query->where('featured', true)
+            ->whereNotNull('featured_until')
+            ->where('featured_until', '<=', now());
+    }
+
+    /** Order by featured first (currently featured), then by created_at desc. */
+    public function scopeOrderByFeatured(Builder $query): Builder
+    {
+        return $query->orderByRaw('CASE WHEN featured = 1 AND featured_until > ? THEN 0 ELSE 1 END', [now()])
+            ->latest();
+    }
+
+    public function isCurrentlyFeatured(): bool
+    {
+        return $this->featured
+            && $this->featured_until !== null
+            && $this->featured_until->isFuture();
+    }
+
+    public function isFeaturedExpired(): bool
+    {
+        return $this->featured
+            && $this->featured_until !== null
+            && $this->featured_until->isPast();
+    }
+
+    public function featuredDaysRemaining(): ?int
+    {
+        if (! $this->isCurrentlyFeatured()) {
+            return null;
+        }
+
+        return max(0, (int) now()->diffInDays($this->featured_until, false));
     }
 
     /** The first image, using whichever relation is already loaded. */

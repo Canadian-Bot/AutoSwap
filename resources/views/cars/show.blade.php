@@ -92,6 +92,9 @@
                             @if ($seller?->isVerifiedSeller())
                                 <flux:badge size="sm" color="emerald" icon="check-badge">Verified seller</flux:badge>
                             @endif
+                            @if ($seller?->isKycVerified())
+                                <flux:badge size="sm" color="emerald" icon="shield-check">KYC Verified</flux:badge>
+                            @endif
                         </div>
 
                         <h1 class="mt-4 font-display text-2xl leading-tight font-bold text-zinc-900 dark:text-white">{{ $car->title }}</h1>
@@ -130,6 +133,10 @@
                                             <flux:icon.check-badge variant="mini" class="size-5 shrink-0 text-brand-600 dark:text-brand-400" />
                                             <span class="sr-only">Verified seller</span>
                                         @endif
+                                        @if ($seller->isKycVerified())
+                                            <flux:icon.shield-check variant="mini" class="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                            <span class="sr-only">KYC Verified</span>
+                                        @endif
                                     </p>
                                     <p class="text-xs text-zinc-500">Member since {{ $seller->created_at->format('M Y') }} · {{ $seller->active_listings_count }} active {{ Str::plural('listing', $seller->active_listings_count) }}</p>
                                 </div>
@@ -144,6 +151,24 @@
                                     </a>
                                 @endif
                             </div>
+
+                            @if (session('report_status'))
+                                <p class="mt-4 rounded-xl bg-brand-50 p-3 text-sm text-brand-800 dark:bg-brand-400/10 dark:text-brand-300" role="status" data-test="report-thanks">{{ session('report_status') }}</p>
+                            @elseif (! $isOwner)
+                                <div class="mt-4 border-t border-zinc-100 pt-3 text-center dark:border-zinc-800">
+                                    @auth
+                                        <flux:modal.trigger name="report">
+                                            <button type="button" class="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-red-600 dark:hover:text-red-400" data-test="report-link">
+                                                <flux:icon.flag variant="micro" class="size-3.5" /> Report this listing or seller
+                                            </button>
+                                        </flux:modal.trigger>
+                                    @else
+                                        <a href="{{ $guestHref }}" class="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-red-600" data-test="report-link-guest">
+                                            <flux:icon.flag variant="micro" class="size-3.5" /> Log in to report this listing
+                                        </a>
+                                    @endauth
+                                </div>
+                            @endif
                         </div>
                     @endif
                 </div>
@@ -252,6 +277,43 @@
 
     @if (auth()->check() && $canAct)
         @include('cars.partials.modals')
+
+        @if (auth()->check() && ! $isOwner && $seller)
+            <flux:modal name="report" class="w-full max-w-md" data-test="modal-report">
+                <form method="POST" action="{{ route('reports.store') }}" class="space-y-5"
+                      x-data="{ target: '{{ old('target_type', 'car') }}' }">
+                    @csrf
+                    <div>
+                        <flux:heading size="lg">Report a problem</flux:heading>
+                        <flux:subheading>Reports are private. Our team reviews every one.</flux:subheading>
+                    </div>
+
+                    <fieldset class="space-y-2">
+                        <legend class="mb-1 text-sm font-medium text-zinc-800 dark:text-white">What are you reporting?</legend>
+                        <label class="flex items-center gap-2 text-sm"><input type="radio" name="target_type" value="car" x-model="target" class="accent-brand-600"> This listing ({{ $car->title }})</label>
+                        <label class="flex items-center gap-2 text-sm"><input type="radio" name="target_type" value="user" x-model="target" class="accent-brand-600"> The seller ({{ $seller->name }})</label>
+                        <input type="hidden" name="target_id" :value="target === 'car' ? {{ $car->id }} : {{ $seller->id }}" value="{{ $car->id }}">
+                    </fieldset>
+
+                    <flux:select name="reason" label="Reason" required>
+                        @foreach (\App\Models\Report::REASONS as $value => $label)
+                            <flux:select.option value="{{ $value }}" :selected="old('reason') === $value">{{ $label }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                    <flux:textarea name="details" label="Details (optional)" rows="3" placeholder="What happened? Include anything that helps us check, e.g. the seller asked for payment outside AutoSwap.">{{ old('details') }}</flux:textarea>
+                    @error('details') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+
+                    <div class="flex justify-end gap-2">
+                        <flux:modal.close><flux:button variant="ghost">Cancel</flux:button></flux:modal.close>
+                        <flux:button type="submit" variant="danger" icon="flag">Send report</flux:button>
+                    </div>
+                </form>
+            </flux:modal>
+            @if ($errors->hasAny(['reason', 'details', 'target_type', 'target_id']))
+                {{-- Re-open the form after a failed submission so the error is visible. --}}
+                <div x-data x-init="$nextTick(() => $flux.modal('report').show())"></div>
+            @endif
+        @endif
     @endif
 
     {{-- Toast for "coming soon" actions --}}

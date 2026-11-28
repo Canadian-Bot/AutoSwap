@@ -8,12 +8,15 @@ use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Volt\Component;
+use Livewire\WithFileUploads;
 
 /**
  * /sell: verified sellers go straight to the listing form; everyone else applies to become a seller here.
  * A pending application shows its status; a rejected one shows the admin's note and can be sent again.
  */
-new #[Layout('components.layouts.app')] #[Title('Sell your car')] class extends Component {
+new #[Layout('layouts.app')] #[Title('Sell your car')] class extends Component {
+    use WithFileUploads;
+
     /** Nigerian mobile: 080…, 081…, 070…, 090…, 091… (11 digits) or +234 followed by the last 10. */
     public const PHONE_REGEX = '/^(?:0|\+234)[789][01]\d{8}$/';
 
@@ -30,6 +33,11 @@ new #[Layout('components.layouts.app')] #[Title('Sell your car')] class extends 
     public string $about = '';
     public bool $agree = false;
 
+    // KYC document uploads
+    public $id_card = null;
+    public $selfie = null;
+    public $proof_of_address = null;
+
     public function mount()
     {
         $user = auth()->user();
@@ -38,7 +46,7 @@ new #[Layout('components.layouts.app')] #[Title('Sell your car')] class extends 
             return $this->redirectRoute('sell.create', navigate: true);
         }
 
-        $last = $user->latestSellerApplication();
+        $last = $user->getLatestSellerApplication();
 
         $this->phone = (string) ($last->phone ?? $user->phone ?? '');
         $this->whatsapp = (string) ($last->whatsapp ?? $user->whatsapp ?? '');
@@ -54,7 +62,7 @@ new #[Layout('components.layouts.app')] #[Title('Sell your car')] class extends 
 
     public function with(): array
     {
-        $application = auth()->user()->latestSellerApplication();
+        $application = auth()->user()->getLatestSellerApplication();
 
         return [
             'application' => $application,
@@ -89,11 +97,20 @@ new #[Layout('components.layouts.app')] #[Title('Sell your car')] class extends 
             'city' => ['required', 'string', 'max:60'],
             'about' => ['nullable', 'string', 'max:500'],
             'agree' => ['accepted'],
+            // KYC documents (required for dealer, optional for individual)
+            'id_card' => ['nullable', 'file', 'image', 'max:5120', 'mimes:jpeg,png,jpg,webp'],
+            'selfie' => ['nullable', 'file', 'image', 'max:5120', 'mimes:jpeg,png,jpg,webp'],
+            'proof_of_address' => ['nullable', 'file', 'max:5120', 'mimes:jpeg,png,jpg,webp,pdf'],
         ], [
             'phone.regex' => 'Enter a Nigerian mobile number, e.g. 0803 123 4567 or +234 803 123 4567.',
             'whatsapp.regex' => 'Enter a Nigerian mobile number, e.g. 0803 123 4567 or +234 803 123 4567.',
             'business_name.required_if' => 'Enter your business name.',
             'agree.accepted' => 'Please agree to the listing rules.',
+            'id_card.image' => 'ID card must be an image (JPEG, PNG, WebP).',
+            'id_card.max' => 'ID card must be less than 5MB.',
+            'selfie.image' => 'Selfie must be an image (JPEG, PNG, WebP).',
+            'selfie.max' => 'Selfie must be less than 5MB.',
+            'proof_of_address.max' => 'Proof of address must be less than 5MB.',
         ]);
 
         $data = collect($data)->except('agree')
@@ -103,22 +120,50 @@ new #[Layout('components.layouts.app')] #[Title('Sell your car')] class extends 
             $data['business_name'] = null;
         }
 
+        // Handle file uploads
+        $kycPaths = [];
+        foreach (['id_card', 'selfie', 'proof_of_address'] as $field) {
+            if ($this->$field) {
+                $kycPaths[$field . '_path'] = $this->$field->store('seller-kyc', 'public');
+            }
+        }
+
         try {
-            DB::transaction(function () use ($user, $data) {
+            DB::transaction(function () use ($user, $data, $kycPaths) {
                 // Lock the user row so two simultaneous submits are serialised, then re-check inside the lock.
                 User::query()->whereKey($user->id)->lockForUpdate()->first();
 
                 $last = $user->sellerApplications()->latest('id')->first();
+                \Illuminate\Support\Facades\Log::debug('SellApply submit: last application', [
+                    'last_id' => $last?->id,
+                    'last_status' => $last?->status,
+                    'last_created_at' => $last?->created_at?->toIso8601String(),
+                    'last_is_pending' => $last?->isPending(),
+                    'reapply_at' => self::reapplyAt($last)?->toIso8601String(),
+                    'now' => now()->toIso8601String(),
+                    'backtrace' => (new \Exception())->getTraceAsString(),
+                ]);
+                \Illuminate\Support\Facades\Log::debug('SellApply submit: before isPending check', [
+                    'last_status' => $last?->status,
+                    'is_pending_result' => $last?->isPending(),
+                    'PENDING_constant' => \App\Models\SellerApplication::PENDING,
+                ]);
                 if ($last?->isPending()) {
+                    \Illuminate\Support\Facades\Log::debug('SellApply submit: THROWING DomainException - isPending true');
                     throw new \DomainException('You already have an application under review.');
                 }
+                \Illuminate\Support\Facades\Log::debug('SellApply submit: before reapplyAt check');
                 if ($at = self::reapplyAt($last)) {
+                    \Illuminate\Support\Facades\Log::debug('SellApply submit: THROWING DomainException - reapplyAt', ['at' => $at->toIso8601String()]);
                     throw new \DomainException(self::cooldownMessage($at));
                 }
+                \Illuminate\Support\Facades\Log::debug('SellApply submit: passed all checks, creating application');
 
                 $application = new SellerApplication($data);
                 $application->user()->associate($user);
                 $application->status = SellerApplication::PENDING;
+                $application->kyc_status = SellerApplication::KYC_PENDING;
+                $application->fill($kycPaths);
                 $application->save();
 
                 // So the number is on the seller card once approved.
@@ -127,8 +172,19 @@ new #[Layout('components.layouts.app')] #[Title('Sell your car')] class extends 
         } catch (\DomainException $e) {
             $this->addError('phone', $e->getMessage());
 
+            // Clean up uploaded files on error
+            foreach ($kycPaths as $path) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($path);
+            }
+
             return;
         } catch (QueryException $e) {
+            \Illuminate\Support\Facades\Log::debug('SellApply submit: QueryException caught', [
+                'error_code' => $e->getCode(),
+                'error_info' => $e->errorInfo ?? [],
+                'message' => $e->getMessage(),
+                'is_unique_violation' => self::isUniqueViolation($e),
+            ]);
             // The partial unique index (one pending application per user) caught a race. SQLite reports it as
             // error 19 / SQLSTATE 23000, PostgreSQL as 23505. MySQL has no partial indexes: if the app moves
             // there, add a unique index on a generated column (user_id when status = 'pending', else NULL).
@@ -137,10 +193,15 @@ new #[Layout('components.layouts.app')] #[Title('Sell your car')] class extends 
             }
             $this->addError('phone', 'You already have an application under review.');
 
+            // Clean up uploaded files on error
+            foreach ($kycPaths as $path) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($path);
+            }
+
             return;
         }
 
-        $this->reset('agree');
+        $this->reset('agree', 'id_card', 'selfie', 'proof_of_address');
         session()->flash('status', 'Application sent. We usually review it within 24 hours.');
     }
 
@@ -270,6 +331,33 @@ new #[Layout('components.layouts.app')] #[Title('Sell your car')] class extends 
             </div>
 
             <flux:textarea wire:model="about" label="About you (optional)" rows="3" placeholder="How long you've been selling cars, where buyers can inspect them, anything that helps us verify you." />
+
+            <flux:heading size="lg" class="font-display mt-4">Identity verification (KYC)</flux:heading>
+            <p class="text-sm text-zinc-600 dark:text-zinc-400 mb-4">Upload documents so we can verify your identity. Required for dealers, recommended for individuals.</p>
+
+            <div class="grid gap-5 sm:grid-cols-2">
+                <div>
+                    <flux:label>ID Card (Driver's License, NIN, Voter's Card)</flux:label>
+                    <input type="file" wire:model="id_card" accept="image/*" class="mt-1 block w-full text-sm text-zinc-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-medium file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100 dark:file:bg-brand-900/30 dark:file:text-brand-300" />
+                    @error('id_card')
+                        <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div>
+                    <flux:label>Selfie (hold your ID card next to your face)</flux:label>
+                    <input type="file" wire:model="selfie" accept="image/*" class="mt-1 block w-full text-sm text-zinc-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-medium file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100 dark:file:bg-brand-900/30 dark:file:text-brand-300" />
+                    @error('selfie')
+                        <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
+            <div>
+                <flux:label>Proof of Address (Utility bill, bank statement - max 3 months old)</flux:label>
+                <input type="file" wire:model="proof_of_address" accept="image/*,application/pdf" class="mt-1 block w-full text-sm text-zinc-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-medium file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100 dark:file:bg-brand-900/30 dark:file:text-brand-300" />
+                @error('proof_of_address')
+                    <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
+            </div>
 
             <div class="rounded-2xl bg-zinc-50 p-4 text-sm text-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-300">
                 <p class="font-semibold text-zinc-900 dark:text-white">Listing rules</p>

@@ -8,5 +8,5 @@
  * settings pages (which declare no #[Layout]) failed with "No hint path defined for [layouts]".
  */
 return [
-    'component_layout' => 'components.layouts.app',
+    'component_layout' => 'layouts.app',
 ];
