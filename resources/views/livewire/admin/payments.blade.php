@@ -84,7 +84,7 @@ new #[Layout('components.layouts.admin')] #[Title('Payments')] class extends Com
             }
             if (($result['data']['status'] ?? null) === 'success') {
                 $campaign->forceFill(['paid_at' => now()] + ($campaign->status === AdCampaign::STATUS_DRAFT ? ['status' => AdCampaign::STATUS_PENDING] : []))->save();
-                session()->flash('status', "{$campaign->paystack_reference}: confirmed paid. The campaign is now waiting for review.");
+                \App\Support\AdminLog::flash('payment.rechecked', $campaign, "{$campaign->paystack_reference}: confirmed paid. The campaign is now waiting for review.", ['outcome' => 'success']);
             } else {
                 session()->flash('status', "{$campaign->paystack_reference}: Paystack says \"".($result['data']['status'] ?? 'unknown').'". Nothing changed.');
             }
@@ -100,10 +100,10 @@ new #[Layout('components.layouts.admin')] #[Title('Payments')] class extends Com
         $outcome = $fulfillment->recheck($payment, $paystack);
 
         match ($outcome) {
-            'success' => session()->flash('status', "{$payment->paystack_reference}: confirmed paid and applied."),
+            'success' => \App\Support\AdminLog::flash('payment.rechecked', $payment, "{$payment->paystack_reference}: confirmed paid and applied.", ['outcome' => 'success']),
             'error' => session()->flash('error', "Couldn't reach Paystack for {$payment->paystack_reference}. Try again shortly."),
             'pending' => session()->flash('status', "{$payment->paystack_reference}: still open on Paystack. Nothing changed."),
-            default => session()->flash('status', "{$payment->paystack_reference}: marked {$outcome}."),
+            default => \App\Support\AdminLog::flash('payment.rechecked', $payment, "{$payment->paystack_reference}: marked {$outcome}.", ['outcome' => $outcome]),
         };
     }
 }; ?>

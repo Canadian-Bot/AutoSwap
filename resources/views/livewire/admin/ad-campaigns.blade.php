@@ -71,7 +71,7 @@ new #[Layout('components.layouts.admin')] #[Title('Ad campaigns')] class extends
             'rejection_reason' => null,
         ])->save();
 
-        session()->flash('status', "Approved: \"{$campaign->title}\" is now live.");
+        \App\Support\AdminLog::flash('ad.approved', $campaign, "Approved: \"{$campaign->title}\" is now live.");
     }
 
     public function startReject(int $id): void
@@ -98,7 +98,7 @@ new #[Layout('components.layouts.admin')] #[Title('Ad campaigns')] class extends
 
         $this->reset('rejectingId', 'reason');
         $this->modal('reject-campaign')->close();
-        session()->flash('status', "Rejected: \"{$campaign->title}\". The advertiser can see your reason.");
+        \App\Support\AdminLog::flash('ad.rejected', $campaign, "Rejected: \"{$campaign->title}\". The advertiser can see your reason.", ['reason' => $campaign->rejection_reason]);
     }
 
     public function pause(int $id): void
@@ -107,7 +107,7 @@ new #[Layout('components.layouts.admin')] #[Title('Ad campaigns')] class extends
 
         if ($campaign->status === AdCampaign::STATUS_ACTIVE) {
             $campaign->update(['status' => AdCampaign::STATUS_PAUSED]);
-            session()->flash('status', "Paused: \"{$campaign->title}\".");
+            \App\Support\AdminLog::flash('ad.paused', $campaign, "Paused: \"{$campaign->title}\".");
         }
     }
 
@@ -117,7 +117,7 @@ new #[Layout('components.layouts.admin')] #[Title('Ad campaigns')] class extends
 
         if ($campaign->status === AdCampaign::STATUS_PAUSED) {
             $campaign->update(['status' => AdCampaign::STATUS_ACTIVE]);
-            session()->flash('status', "Resumed: \"{$campaign->title}\".");
+            \App\Support\AdminLog::flash('ad.resumed', $campaign, "Resumed: \"{$campaign->title}\".");
         }
     }
 }; ?>

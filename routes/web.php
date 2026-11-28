@@ -117,6 +117,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Volt::route('payments', 'admin.payments')->name('payments');
     Volt::route('users', 'admin.users')->name('users');
     Volt::route('reports', 'admin.reports')->name('reports');
+    Volt::route('activity', 'admin.activity')->name('activity');
     Volt::route('admins', 'admin.admins')->name('admins');
 });
 

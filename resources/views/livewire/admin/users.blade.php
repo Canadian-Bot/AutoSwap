@@ -125,14 +125,14 @@ new #[Layout('components.layouts.admin')] #[Title('Users')] class extends Compon
 
         $this->reset('suspendingId', 'reason');
         $this->modal('suspend-user')->close();
-        session()->flash('status', "{$user->name} is suspended. {$takenDown} ".str('listing')->plural($takenDown).' taken down.');
+        \App\Support\AdminLog::flash('user.suspended', $user, "{$user->name} is suspended. {$takenDown} ".str('listing')->plural($takenDown).' taken down.');
     }
 
     public function unsuspend(int $id, UserModeration $moderation): void
     {
         $user = User::findOrFail($id);
         $moderation->unsuspend($user);
-        session()->flash('status', "{$user->name} can log in again. Their taken-down listings stay rejected until they resubmit them.");
+        \App\Support\AdminLog::flash('user.unsuspended', $user, "{$user->name} can log in again. Their taken-down listings stay rejected until they resubmit them.");
     }
 }; ?>
 

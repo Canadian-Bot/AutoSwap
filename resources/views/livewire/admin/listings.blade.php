@@ -82,7 +82,7 @@ new #[Layout('components.layouts.admin')] #[Title('Listings')] class extends Com
 
         $car->seller?->notify(new ListingReviewed($car, true));
         ProcessCarAlerts::dispatch($car)->onQueue('alerts');
-        session()->flash('status', "Approved: {$car->title} is now live.");
+        \App\Support\AdminLog::flash('listing.approved', $car, "Approved: {$car->title} is now live.");
     }
 
     public function startReject(int $id): void
@@ -114,7 +114,7 @@ new #[Layout('components.layouts.admin')] #[Title('Listings')] class extends Com
 
         $this->reset('rejectingId', 'reason');
         $this->modal('reject-listing')->close();
-        session()->flash('status', "Rejected: {$car->title}. The seller can see your reason.");
+        \App\Support\AdminLog::flash('listing.rejected', $car, "Rejected: {$car->title}. The seller can see your reason.", ['reason' => $car->rejection_reason]);
     }
 }; ?>
 

@@ -92,7 +92,7 @@ new #[Layout('components.layouts.admin')] #[Title('Admins')] class extends Compo
             }
             $admin->save();
 
-            session()->flash('status', "Admin {$admin->name} updated.");
+            \App\Support\AdminLog::flash('admin.updated', $admin, "Admin {$admin->name} updated.");
         } else {
             $admin = User::create([
                 'name' => $this->newName,
@@ -103,7 +103,7 @@ new #[Layout('components.layouts.admin')] #[Title('Admins')] class extends Compo
                 'verified_at' => now(),
             ]);
 
-            session()->flash('status', "Admin {$admin->name} created.");
+            \App\Support\AdminLog::flash('admin.created', $admin, "Admin {$admin->name} created.");
         }
 
         $this->reset('editingId', 'newName', 'newEmail', 'newPassword', 'newRole');
@@ -141,7 +141,7 @@ new #[Layout('components.layouts.admin')] #[Title('Admins')] class extends Compo
 
         $this->reset('deletingId');
         $this->modal('admin-delete')->close();
-        session()->flash('status', "Admin {$name} deleted.");
+        \App\Support\AdminLog::flash('admin.deleted', null, "Admin {$name} deleted.");
     }
 }; ?>
 

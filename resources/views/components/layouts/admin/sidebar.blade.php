@@ -21,6 +21,7 @@
                     <flux:navlist.item icon="users" :href="route('admin.users')" :current="request()->routeIs('admin.users')" wire:navigate data-test="nav-admin-users">Users</flux:navlist.item>
                     <flux:navlist.item icon="megaphone" :href="route('admin.ad-campaigns')" :current="request()->routeIs('admin.ad-campaigns')" wire:navigate data-test="nav-admin-ads">Ad campaigns</flux:navlist.item>
                     <flux:navlist.item icon="banknotes" :href="route('admin.payments')" :current="request()->routeIs('admin.payments')" wire:navigate data-test="nav-admin-payments">Payments</flux:navlist.item>
+                    <flux:navlist.item icon="clock" :href="route('admin.activity')" :current="request()->routeIs('admin.activity')" wire:navigate data-test="nav-admin-activity">Activity log</flux:navlist.item>
                     <flux:navlist.item icon="photo" :href="route('admin.hero-slides')" :current="request()->routeIs('admin.hero-slides')" wire:navigate>Hero slides</flux:navlist.item>
                     @can('manage-admins')
                         <flux:navlist.item icon="user-circle" :href="route('admin.admins')" :current="request()->routeIs('admin.admins')" wire:navigate>Admins</flux:navlist.item>

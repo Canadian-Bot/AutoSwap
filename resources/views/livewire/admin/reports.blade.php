@@ -113,9 +113,12 @@ new #[Layout('components.layouts.admin')] #[Title('Reports')] class extends Comp
             $message = 'Dismissed.';
         }
 
+        $action = ['dismiss' => 'report.dismissed', 'takedown' => 'report.takedown', 'suspend' => 'report.suspended'][$this->action];
+        $meta = array_filter(['note' => trim($this->note), 'reason' => $report->reason, 'reports_closed' => $closed]);
+
         $this->reset('actingId', 'action', 'note');
         $this->modal('act-on-report')->close();
-        session()->flash('status', $message.($closed > 1 ? " {$closed} reports closed." : ''));
+        \App\Support\AdminLog::flash($action, $report->reportable, $message.($closed > 1 ? " {$closed} reports closed." : ''), $meta);
     }
 }; ?>
 

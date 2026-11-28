@@ -60,7 +60,7 @@ new #[Layout('components.layouts.admin')] #[Title('Sellers')] class extends Comp
         });
 
         $application->user->notify(new SellerApplicationReviewed($application));
-        session()->flash('status', "{$application->user->name} is now a verified seller.");
+        \App\Support\AdminLog::flash('seller.approved', $application->user, "{$application->user->name} is now a verified seller.");
     }
 
     public function startReject(int $id): void
@@ -93,7 +93,7 @@ new #[Layout('components.layouts.admin')] #[Title('Sellers')] class extends Comp
 
         $this->reset('rejectingId', 'note');
         $this->modal('reject-seller')->close();
-        session()->flash('status', "Application from {$application->user->name} rejected.");
+        \App\Support\AdminLog::flash('seller.rejected', $application->user, "Application from {$application->user->name} rejected.", ['note' => $application->admin_note]);
     }
 
     public function startKycReview(int $id): void
@@ -143,7 +143,7 @@ new #[Layout('components.layouts.admin')] #[Title('Sellers')] class extends Comp
 
         $this->reset('kycReviewingId', 'kycAction', 'note');
         $this->modal('kyc-review')->close();
-        session()->flash('status', "KYC review completed for {$application->user->name}.");
+        \App\Support\AdminLog::flash('seller.kyc_reviewed', $application->user, "KYC review completed for {$application->user->name}.", ['kyc_status' => $application->kyc_status]);
     }
 
     public function revoke(int $userId): void
@@ -164,7 +164,7 @@ new #[Layout('components.layouts.admin')] #[Title('Sellers')] class extends Comp
         });
 
         $user->notify(new SellerVerificationRevoked($takenDown));
-        session()->flash('status', "Verification removed from {$user->name}. {$takenDown} ".\Illuminate\Support\Str::plural('listing', $takenDown).' taken down.');
+        \App\Support\AdminLog::flash('seller.revoked', $user, "Verification removed from {$user->name}. {$takenDown} ".\Illuminate\Support\Str::plural('listing', $takenDown).' taken down.');
     }
 }; ?>
 
