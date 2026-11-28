@@ -92,6 +92,10 @@ Route::middleware(['auth'])->group(function () {
 });
 Route::get('payment/ad/callback/{campaign}', [AdCampaignController::class, 'callback'])->name('ad.payment.callback');
 Route::post('payment/ad/webhook', [AdCampaignController::class, 'webhook'])->name('ad.payment.webhook');
+// Sponsored links: count + charge the click, then redirect to the advertiser.
+Route::get('ads/{campaign}/click', \App\Http\Controllers\AdClickController::class)
+    ->middleware('throttle:60,1')
+    ->name('ads.click');
 
 // Messages
 Route::middleware(['auth'])->group(function () {

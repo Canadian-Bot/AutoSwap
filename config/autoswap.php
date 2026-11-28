@@ -44,4 +44,10 @@ return [
 
     // Featured listing price in naira (30 days)
     'featured_price' => (int) env('AUTOSWAP_FEATURED_PRICE', 50000),
+
+    // Paid ads are charged per click (naira) against the campaign budget.
+    // Views and clicks count once per visitor per day.
+    'ads' => [
+        'cost_per_click' => (float) env('AUTOSWAP_AD_COST_PER_CLICK', 100),
+    ],
 ];

@@ -171,6 +171,9 @@
                             @endif
                         </div>
                     @endif
+
+                    <x-ad-slot placement="car_detail" variant="card"
+                               :context="['make' => $car->make, 'model' => $car->model, 'city' => $car->city, 'state' => $car->state, 'price' => intdiv($car->price, 100)]" />
                 </div>
             </aside>
 
