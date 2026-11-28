@@ -218,7 +218,7 @@ new #[Layout('components.layouts.admin')] #[Title('Sellers')] class extends Comp
                                         </a>
                                     @endforeach
                                 </div>
-                                <flux:button size="sm" variant="outline" icon="user-check" wire:click="startKycReview({{ $app->id }})" class="mt-2">Review KYC</flux:button>
+                                <flux:button size="sm" variant="outline" icon="identification" wire:click="startKycReview({{ $app->id }})" class="mt-2">Review KYC</flux:button>
                             </div>
                         @endif
                         <div class="mt-4 flex gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">

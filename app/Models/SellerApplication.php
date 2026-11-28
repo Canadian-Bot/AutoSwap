@@ -24,6 +24,11 @@ class SellerApplication extends Model
 
     public const TYPES = ['individual' => 'Individual', 'dealer' => 'Dealer / business'];
 
+    /** ID documents live on the private disk; admins open them via route('admin.kyc.document'). */
+    public const KYC_DISK = 'local';
+    public const KYC_DIR = 'seller-kyc';
+    public const KYC_DOCUMENTS = ['id_card', 'selfie', 'proof_of_address'];
+
     protected $fillable = [
         'phone',
         'whatsapp',
@@ -125,18 +130,20 @@ class SellerApplication extends Model
         return $this->id_card_path || $this->selfie_path || $this->proof_of_address_path;
     }
 
+    /**
+     * Admin-only links to the uploaded documents (served by KycDocumentController, never a public URL).
+     *
+     * @return array<string, string> ['id_card' => url, ...]
+     */
     public function getKycDocumentUrls(): array
     {
         $urls = [];
-        if ($this->id_card_path) {
-            $urls['id_card'] = asset('storage/' . $this->id_card_path);
+        foreach (self::KYC_DOCUMENTS as $document) {
+            if ($this->{$document.'_path'}) {
+                $urls[$document] = route('admin.kyc.document', ['application' => $this->id, 'document' => $document]);
+            }
         }
-        if ($this->selfie_path) {
-            $urls['selfie'] = asset('storage/' . $this->selfie_path);
-        }
-        if ($this->proof_of_address_path) {
-            $urls['proof_of_address'] = asset('storage/' . $this->proof_of_address_path);
-        }
+
         return $urls;
     }
 }

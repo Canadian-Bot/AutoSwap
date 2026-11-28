@@ -120,11 +120,12 @@ new #[Layout('layouts.app')] #[Title('Sell your car')] class extends Component {
             $data['business_name'] = null;
         }
 
-        // Handle file uploads
+        // Identity documents go on the private disk (storage/app/private), never the public one.
+        // Admins view them through an authorised route (KycDocumentController).
         $kycPaths = [];
         foreach (['id_card', 'selfie', 'proof_of_address'] as $field) {
             if ($this->$field) {
-                $kycPaths[$field . '_path'] = $this->$field->store('seller-kyc', 'public');
+                $kycPaths[$field . '_path'] = $this->$field->store(SellerApplication::KYC_DIR, SellerApplication::KYC_DISK);
             }
         }
 
@@ -134,30 +135,12 @@ new #[Layout('layouts.app')] #[Title('Sell your car')] class extends Component {
                 User::query()->whereKey($user->id)->lockForUpdate()->first();
 
                 $last = $user->sellerApplications()->latest('id')->first();
-                \Illuminate\Support\Facades\Log::debug('SellApply submit: last application', [
-                    'last_id' => $last?->id,
-                    'last_status' => $last?->status,
-                    'last_created_at' => $last?->created_at?->toIso8601String(),
-                    'last_is_pending' => $last?->isPending(),
-                    'reapply_at' => self::reapplyAt($last)?->toIso8601String(),
-                    'now' => now()->toIso8601String(),
-                    'backtrace' => (new \Exception())->getTraceAsString(),
-                ]);
-                \Illuminate\Support\Facades\Log::debug('SellApply submit: before isPending check', [
-                    'last_status' => $last?->status,
-                    'is_pending_result' => $last?->isPending(),
-                    'PENDING_constant' => \App\Models\SellerApplication::PENDING,
-                ]);
                 if ($last?->isPending()) {
-                    \Illuminate\Support\Facades\Log::debug('SellApply submit: THROWING DomainException - isPending true');
                     throw new \DomainException('You already have an application under review.');
                 }
-                \Illuminate\Support\Facades\Log::debug('SellApply submit: before reapplyAt check');
                 if ($at = self::reapplyAt($last)) {
-                    \Illuminate\Support\Facades\Log::debug('SellApply submit: THROWING DomainException - reapplyAt', ['at' => $at->toIso8601String()]);
                     throw new \DomainException(self::cooldownMessage($at));
                 }
-                \Illuminate\Support\Facades\Log::debug('SellApply submit: passed all checks, creating application');
 
                 $application = new SellerApplication($data);
                 $application->user()->associate($user);
@@ -174,17 +157,11 @@ new #[Layout('layouts.app')] #[Title('Sell your car')] class extends Component {
 
             // Clean up uploaded files on error
             foreach ($kycPaths as $path) {
-                \Illuminate\Support\Facades\Storage::disk('public')->delete($path);
+                \Illuminate\Support\Facades\Storage::disk(SellerApplication::KYC_DISK)->delete($path);
             }
 
             return;
         } catch (QueryException $e) {
-            \Illuminate\Support\Facades\Log::debug('SellApply submit: QueryException caught', [
-                'error_code' => $e->getCode(),
-                'error_info' => $e->errorInfo ?? [],
-                'message' => $e->getMessage(),
-                'is_unique_violation' => self::isUniqueViolation($e),
-            ]);
             // The partial unique index (one pending application per user) caught a race. SQLite reports it as
             // error 19 / SQLSTATE 23000, PostgreSQL as 23505. MySQL has no partial indexes: if the app moves
             // there, add a unique index on a generated column (user_id when status = 'pending', else NULL).
@@ -195,7 +172,7 @@ new #[Layout('layouts.app')] #[Title('Sell your car')] class extends Component {
 
             // Clean up uploaded files on error
             foreach ($kycPaths as $path) {
-                \Illuminate\Support\Facades\Storage::disk('public')->delete($path);
+                \Illuminate\Support\Facades\Storage::disk(SellerApplication::KYC_DISK)->delete($path);
             }
 
             return;
