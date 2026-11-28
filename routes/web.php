@@ -20,6 +20,9 @@ Route::get('/', HomeController::class)->name('home');
 
 Route::get('cars', CarBrowse::class)->name('cars.index');
 Route::get('cars/{car:slug}', [CarController::class, 'show'])->name('cars.show');
+Route::get('cars/{car:slug}/phone', \App\Http\Controllers\SellerPhoneController::class)
+    ->middleware('throttle:20,1')
+    ->name('cars.phone');
 
 // Guest clicks an action (offer, swap, pay, save): log in, then return to the page.
 Route::get('login/continue', ContinueToLoginController::class)->name('login.intended');
@@ -101,9 +104,11 @@ Route::get('ads/{campaign}/click', \App\Http\Controllers\AdClickController::clas
 Route::middleware(['auth'])->group(function () {
     Route::get('messages', [MessageController::class, 'index'])->name('messages.index');
     Route::get('cars/{car}/messages', [MessageController::class, 'show'])->name('cars.messages.show');
-    Route::get('cars/{car}/messages/{offer}', [MessageController::class, 'show'])->name('cars.messages.show.offer');
-    Route::post('cars/{car}/messages', [MessageController::class, 'store'])->name('cars.messages.store');
-    Route::post('cars/{car}/messages/{offer}', [MessageController::class, 'store'])->name('cars.messages.store.offer');
+    Route::get('cars/{car}/messages/poll', [MessageController::class, 'poll'])->middleware('throttle:120,1')->name('cars.messages.poll');
+    Route::get('cars/{car}/messages/{offer}', [MessageController::class, 'show'])->whereNumber('offer')->name('cars.messages.show.offer');
+    Route::get('cars/{car}/messages/{offer}/poll', [MessageController::class, 'poll'])->whereNumber('offer')->middleware('throttle:120,1')->name('cars.messages.poll.offer');
+    Route::post('cars/{car}/messages', [MessageController::class, 'store'])->middleware('throttle:30,1')->name('cars.messages.store');
+    Route::post('cars/{car}/messages/{offer}', [MessageController::class, 'store'])->whereNumber('offer')->middleware('throttle:30,1')->name('cars.messages.store.offer');
     Route::put('messages/{message}/read', [MessageController::class, 'markAsRead'])->name('messages.read');
 });
 

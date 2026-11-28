@@ -97,6 +97,21 @@ class Conversation extends Model
         });
     }
 
+    /** Link to this thread for the given participant (sellers need ?with= to pick the buyer in direct threads). */
+    public function url(int $viewerId): string
+    {
+        if ($this->offer_id) {
+            return route('cars.messages.show.offer', ['car' => $this->car, 'offer' => $this->offer_id]);
+        }
+
+        $params = ['car' => $this->car];
+        if ($this->car?->user_id === $viewerId) {
+            $params['with'] = $this->getOtherUser($viewerId)?->id;
+        }
+
+        return route('cars.messages.show', $params);
+    }
+
     public static function getOrCreateForMessage(Message $message): self
     {
         $ids = [$message->sender_id, $message->receiver_id];

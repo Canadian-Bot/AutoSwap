@@ -35,6 +35,24 @@
                             <svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
                             My listings
                         </a>
+                        @auth
+                            @php $unreadMessages = \App\Models\Message::query()->where('receiver_id', auth()->id())->where('is_read', false)->count(); @endphp
+                            <a href="{{ route('messages.index') }}" data-test="nav-messages" class="flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800 {{ request()->routeIs('messages.*', 'cars.messages.*') ? 'bg-brand-50 text-brand-700 dark:bg-brand-400/10 dark:text-brand-400' : '' }}">
+                                <svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
+                                Messages
+                                @if ($unreadMessages)
+                                    <span class="ml-auto rounded-full bg-brand-600 px-2 py-0.5 text-xs font-semibold text-white" data-test="nav-unread">{{ $unreadMessages }}</span>
+                                @endif
+                            </a>
+                            <a href="{{ route('my.offers') }}" wire:navigate class="flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800 {{ request()->routeIs('my.offers') ? 'bg-brand-50 text-brand-700 dark:bg-brand-400/10 dark:text-brand-400' : '' }}">
+                                <svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path></svg>
+                                Offers &amp; swaps
+                            </a>
+                            <a href="{{ route('my.saved') }}" wire:navigate class="flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800 {{ request()->routeIs('my.saved') ? 'bg-brand-50 text-brand-700 dark:bg-brand-400/10 dark:text-brand-400' : '' }}">
+                                <svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"></path></svg>
+                                Saved cars
+                            </a>
+                        @endauth
                         <a href="{{ route('about') }}" wire:navigate class="flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800 {{ request()->routeIs('about') ? 'bg-brand-50 text-brand-700 dark:bg-brand-400/10 dark:text-brand-400' : '' }}">
                             <svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                             About

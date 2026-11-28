@@ -122,8 +122,11 @@
 
                     {{-- Seller --}}
                     @if ($seller)
+                        {{-- Keep PHP one-liners in this file: mixing one-line and block PHP directives confuses Blade's parser. --}}
+                        @php($sellerKind = $seller->latestSellerApplication()?->seller_type === 'dealer' ? 'Dealer' : 'Seller')
+                        @php($hasPhone = (bool) ($seller->phone ?: $seller->whatsapp))
                         <div class="rounded-3xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900" data-test="seller-card">
-                            <p class="text-xs font-semibold tracking-wider text-zinc-500 uppercase">Seller</p>
+                            <p class="text-xs font-semibold tracking-wider text-zinc-500 uppercase" data-test="seller-kind">{{ $sellerKind }}</p>
                             <div class="mt-3 flex items-center gap-3">
                                 <span class="flex size-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-600 to-brand-800 font-display font-bold text-white">{{ Str::upper(Str::substr($seller->initials(), 0, 2)) }}</span>
                                 <div class="min-w-0">
@@ -142,7 +145,30 @@
                                 </div>
                             </div>
                             <div class="mt-4 grid gap-2">
-                                <flux:button href="{{ route('cars.index', ['seller' => $seller->id]) }}" size="sm" icon="squares-2x2">View all listings from this seller</flux:button>
+                                {{-- Call the seller/dealer directly: the number is fetched on tap, not printed in the page. --}}
+                                @if ($hasPhone && ! $isOwner)
+                                    <div x-data="{ phone: null, tel: null, loading: false, failed: false,
+                                                  async reveal() {
+                                                      this.loading = true; this.failed = false;
+                                                      try {
+                                                          const res = await fetch(@js(route('cars.phone', $car)), { headers: { Accept: 'application/json' } });
+                                                          if (! res.ok) throw new Error();
+                                                          ({ phone: this.phone, tel: this.tel } = await res.json());
+                                                      } catch (e) { this.failed = true; } finally { this.loading = false; }
+                                                  } }">
+                                        <button type="button" x-show="! phone" x-on:click="reveal()" :disabled="loading" data-test="show-phone"
+                                                class="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-70">
+                                            <flux:icon.phone variant="micro" class="size-4" />
+                                            <span x-text="loading ? 'Loading…' : 'Show phone number'">Show phone number</span>
+                                        </button>
+                                        <a x-show="phone" x-cloak :href="tel" data-test="call-seller"
+                                           class="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white transition hover:bg-brand-700">
+                                            <flux:icon.phone variant="micro" class="size-4" /> Call <span x-text="phone" class="font-mono"></span>
+                                        </a>
+                                        <p x-show="failed" x-cloak class="mt-1 text-center text-xs text-red-600">Couldn't load the number. Try again in a minute.</p>
+                                    </div>
+                                @endif
+                                <flux:button href="{{ route('cars.index', ['seller' => $seller->id]) }}" size="sm" icon="squares-2x2">View all listings from this {{ strtolower($sellerKind) }}</flux:button>
                                 @if ($whatsappSeller && ! $isOwner)
                                     <a href="{{ $whatsappSeller }}" target="_blank" rel="noopener" data-test="seller-whatsapp"
                                        class="inline-flex h-8 items-center justify-center gap-2 rounded-lg bg-[#25D366] px-3 text-sm font-semibold text-white transition hover:brightness-95 focus-visible:ring-2 focus-visible:ring-[#25D366]/50 focus-visible:outline-none">

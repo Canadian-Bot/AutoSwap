@@ -33,7 +33,7 @@ class MessageReceived extends Notification implements ShouldQueue
             ->greeting("Hi {$notifiable->name},")
             ->line("You have a new message from **{$sender->name}** regarding **{$car->title}**.")
             ->line("Preview: {$preview}")
-            ->action('View Conversation', url(route('cars.messages.show', $car)))
+            ->action('View Conversation', $this->threadUrl())
             ->line('Thank you for using AutoSwap!');
     }
 
@@ -46,7 +46,24 @@ class MessageReceived extends Notification implements ShouldQueue
             'sender_id' => $this->message->sender_id,
             'sender_name' => $this->message->sender->name,
             'preview' => Str::limit(strip_tags($this->message->body), 100),
-            'url' => route('cars.messages.show', $this->message->car),
+            'url' => $this->threadUrl(absolute: false),
         ];
+    }
+
+    /** The exact thread: offer threads by id; a seller's direct thread needs ?with= the buyer. */
+    private function threadUrl(bool $absolute = true): string
+    {
+        $m = $this->message;
+
+        if ($m->offer_id) {
+            return route('cars.messages.show.offer', ['car' => $m->car, 'offer' => $m->offer_id], $absolute);
+        }
+
+        $params = ['car' => $m->car];
+        if ($m->receiver_id === $m->car->user_id) {
+            $params['with'] = $m->sender_id;
+        }
+
+        return route('cars.messages.show', $params, $absolute);
     }
 }
