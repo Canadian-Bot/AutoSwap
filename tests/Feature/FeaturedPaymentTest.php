@@ -63,8 +63,9 @@ class FeaturedPaymentTest extends TestCase
 
         $car->refresh();
         $this->assertSame(CarStatus::Active, $car->status, 'a boost must never mark the car sold');
-        $this->assertTrue($car->featured);
-        $this->assertNotNull($car->featured_until);
+        $this->assertTrue($car->isFeaturePending(), 'paid boosts wait for admin approval');
+        $this->assertFalse($car->isCurrentlyFeatured());
+        $this->assertNotNull($car->featured_paid_at);
     }
 
     public function test_late_failure_webhook_does_not_undo_a_success(): void

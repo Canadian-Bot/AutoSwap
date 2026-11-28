@@ -40,7 +40,8 @@ class PaymentFulfillment
             $car = $payment->car()->lockForUpdate()->first();
             if ($car) {
                 match ($payment->type) {
-                    'featured' => $car->update(['featured' => true, 'featured_until' => now()->addDays(30), 'featured_paid_at' => now()]),
+                // Paid boosts wait for an admin on Admin › Featured; the 30 days start when it's approved.
+                'featured' => $car->forceFill(['featured_status' => 'pending', 'featured_paid_at' => now(), 'featured_rejection_reason' => null])->save(),
                     'deposit' => $car->update(['status' => CarStatus::Reserved]),
                     default => $car->update(['status' => CarStatus::Sold]),
                 };

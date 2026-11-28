@@ -156,6 +156,12 @@ class Car extends Model
             ->latest();
     }
 
+    /** Paid for a featured spot; waiting for an admin to approve it. */
+    public function isFeaturePending(): bool
+    {
+        return $this->featured_status === 'pending';
+    }
+
     public function isCurrentlyFeatured(): bool
     {
         return $this->featured

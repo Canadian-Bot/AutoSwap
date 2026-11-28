@@ -19,6 +19,8 @@
                     @php $openReports = \App\Models\Report::query()->open()->count(); @endphp
                     <flux:navlist.item icon="flag" :href="route('admin.reports')" :current="request()->routeIs('admin.reports')" :badge="$openReports ?: null" badge:color="red" wire:navigate data-test="nav-admin-reports">Reports</flux:navlist.item>
                     <flux:navlist.item icon="users" :href="route('admin.users')" :current="request()->routeIs('admin.users')" wire:navigate data-test="nav-admin-users">Users</flux:navlist.item>
+                    @php $pendingFeatured = \App\Models\Car::query()->where('featured_status', 'pending')->count(); @endphp
+                    <flux:navlist.item icon="star" :href="route('admin.featured')" :current="request()->routeIs('admin.featured')" :badge="$pendingFeatured ?: null" badge:color="amber" wire:navigate data-test="nav-admin-featured">Featured</flux:navlist.item>
                     <flux:navlist.item icon="megaphone" :href="route('admin.ad-campaigns')" :current="request()->routeIs('admin.ad-campaigns')" wire:navigate data-test="nav-admin-ads">Ad campaigns</flux:navlist.item>
                     <flux:navlist.item icon="banknotes" :href="route('admin.payments')" :current="request()->routeIs('admin.payments')" wire:navigate data-test="nav-admin-payments">Payments</flux:navlist.item>
                     <flux:navlist.item icon="clock" :href="route('admin.activity')" :current="request()->routeIs('admin.activity')" wire:navigate data-test="nav-admin-activity">Activity log</flux:navlist.item>

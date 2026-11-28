@@ -22,15 +22,17 @@ new #[Layout('layouts.app')] #[Title('My listings')] class extends Component {
         ];
     }
 
-    public function openFeaturedModal(int $carId, string $carTitle): void
+    public function openFeaturedModal(int $carId): void
     {
         $car = \App\Models\Car::findOrFail($carId);
+        $carTitle = $car->title; // from the database, not the browser
 
         // Authorization checks
         abort_unless($car->user_id === auth()->id(), 403);
         abort_unless(auth()->user()->isVerifiedSeller(), 403);
         abort_unless(in_array($car->status->value, \App\Enums\CarStatus::publiclyVisible(), true), 403);
         abort_if($car->isCurrentlyFeatured(), 403, 'This car is already featured.');
+        abort_if($car->isFeaturePending(), 403, 'This car is already waiting for featured approval.');
 
         $this->carId = $carId;
         $this->selectedCarTitle = $carTitle;
@@ -53,6 +55,7 @@ new #[Layout('layouts.app')] #[Title('My listings')] class extends Component {
         abort_unless(auth()->user()->isVerifiedSeller(), 403);
         abort_unless(in_array($car->status->value, \App\Enums\CarStatus::publiclyVisible(), true), 403);
         abort_if($car->isCurrentlyFeatured(), 403, 'This car is already featured.');
+        abort_if($car->isFeaturePending(), 403, 'This car is already waiting for featured approval.');
 
         // Initialize Paystack payment via AJAX
         $this->js("
@@ -123,12 +126,12 @@ new #[Layout('layouts.app')] #[Title('My listings')] class extends Component {
                         <flux:button size="sm" variant="ghost" icon="eye" href="{{ route('cars.show', $car) }}">View</flux:button>
 
                         {{-- Make Featured button for active, non-featured cars --}}
-                        @if ($car->status === CarStatus::Active && ! $car->isCurrentlyFeatured() && auth()->user()->isVerifiedSeller())
+                        @if ($car->status === CarStatus::Active && ! $car->isCurrentlyFeatured() && ! $car->isFeaturePending() && auth()->user()->isVerifiedSeller())
                             <flux:button
                                 size="sm"
                                 variant="outline"
                                 icon="star"
-                                wire:click="openFeaturedModal({{ $car->id }}, '{{ $car->title }}')"
+                                wire:click="openFeaturedModal({{ $car->id }})"
                             >Make Featured</flux:button>
                         @endif
 
@@ -136,6 +139,10 @@ new #[Layout('layouts.app')] #[Title('My listings')] class extends Component {
                             <flux:badge size="sm" color="amber" variant="outline" icon="star">
                                 Featured ({{ $car->featuredDaysRemaining() }} days left)
                             </flux:badge>
+                        @elseif ($car->isFeaturePending())
+                            <flux:badge size="sm" color="sky" variant="outline" icon="clock" data-test="featured-pending-{{ $car->id }}">Featured: awaiting approval</flux:badge>
+                        @elseif ($car->featured_status === 'rejected')
+                            <flux:badge size="sm" color="red" variant="outline" title="{{ $car->featured_rejection_reason }}">Featured request declined, you'll be refunded</flux:badge>
                         @endif
                     </div>
                 </li>

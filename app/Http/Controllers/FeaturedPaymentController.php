@@ -37,6 +37,7 @@ class FeaturedPaymentController extends Controller
 
         // Car must not already be featured
         abort_if($car->isCurrentlyFeatured(), 403, 'This car is already featured.');
+        abort_if($car->isFeaturePending(), 403, 'This car is already waiting for featured approval.');
 
         // Seller must be verified
         abort_unless($user->isVerifiedSeller(), 403, 'Only verified sellers can feature listings.');
@@ -161,7 +162,7 @@ class FeaturedPaymentController extends Controller
 
             return view('payments.callback', [
                 'success' => true,
-                'message' => 'Featured payment successful! Your listing is now featured for 30 days.',
+                'message' => 'Payment received! Our team will review your featured request shortly. Your 30 days start once it is approved.',
                 'payment' => $payment,
             ]);
         }
