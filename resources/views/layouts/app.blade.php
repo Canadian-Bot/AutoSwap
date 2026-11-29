@@ -183,5 +183,6 @@
                 </div>
             </div>
         </main>
+        <x-live-chat account />
     </body>
 </html>

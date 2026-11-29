@@ -128,6 +128,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Volt::route('users', 'admin.users')->name('users');
     Volt::route('reports', 'admin.reports')->name('reports');
     Volt::route('activity', 'admin.activity')->name('activity');
+    Volt::route('settings', 'admin.settings')->name('settings');
     Route::get('kyc/{application}/{document}', \App\Http\Controllers\KycDocumentController::class)
         ->whereIn('document', \App\Models\SellerApplication::KYC_DOCUMENTS)
         ->name('kyc.document');

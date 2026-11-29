@@ -26,5 +26,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(\App\Models\Car::class, \App\Policies\CarPolicy::class);
         Gate::policy(\App\Models\Message::class, \App\Policies\MessagePolicy::class);
         Gate::policy(\App\Models\Offer::class, \App\Policies\OfferPolicy::class);
+
+        // Admin › Site settings override the config/autoswap.php defaults (cached; no query per request).
+        \App\Support\SiteSettings::apply();
     }
 }
