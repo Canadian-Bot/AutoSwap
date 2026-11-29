@@ -4,24 +4,20 @@ namespace App\Notifications;
 
 use App\Models\Car;
 use App\Models\Offer;
-use Illuminate\Bus\Queueable;
+use App\Notifications\Concerns\EmailsInBackground;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
-/** Sent to buyer when seller responds to their offer (accept/reject/counter). Database channel. */
-class OfferResponded extends Notification
+/** Sent to the buyer when the seller accepts, rejects or counters their offer. In-app now, email in the background. */
+class OfferResponded extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use EmailsInBackground;
 
     public function __construct(
         public Offer $offer,
         public Car $car,
         public string $action // accepted, rejected, countered
     ) {}
-
-    public function via(object $notifiable): array
-    {
-        return ['database'];
-    }
 
     public function toArray(object $notifiable): array
     {
@@ -31,13 +27,13 @@ class OfferResponded extends Notification
         $messages = [
             'accepted' => $isSwap
                 ? "Your swap proposal for {$carTitle} was accepted!"
-                : "Your offer of " . \App\Support\Naira::format($this->offer->amount) . " for {$carTitle} was accepted!",
+                : 'Your offer of '.\App\Support\Naira::format($this->offer->amount)." for {$carTitle} was accepted!",
             'rejected' => $isSwap
                 ? "Your swap proposal for {$carTitle} was not accepted."
-                : "Your offer of " . \App\Support\Naira::format($this->offer->amount) . " for {$carTitle} was not accepted.",
+                : 'Your offer of '.\App\Support\Naira::format($this->offer->amount)." for {$carTitle} was not accepted.",
             'countered' => $isSwap
                 ? "The seller countered your swap proposal for {$carTitle}."
-                : "The seller countered your offer for {$carTitle} with " . \App\Support\Naira::format($this->offer->counter_amount ?? 0) . ".",
+                : "The seller countered your offer for {$carTitle} with ".\App\Support\Naira::format($this->offer->counter_amount ?? 0).'.',
         ];
 
         return [

@@ -51,7 +51,7 @@ Route::middleware(['auth'])->group(function () {
 });
 
 // Selling: apply to become a verified seller, then list cars (each listing is reviewed by an admin).
-Route::middleware(['auth'])->group(function () {
+Route::middleware(['auth', 'verified'])->group(function () {
     Volt::route('sell', 'sell.apply')->name('sell.start');
     // Unverified users are sent back to /sell (the application) by the component itself.
     Volt::route('sell/new', 'sell.listing-form')->name('sell.create');
@@ -70,7 +70,7 @@ Route::post('cars/{car}/favorite', FavoriteController::class)
     ->name('cars.favorite');
 
 // Offers & Swaps
-Route::middleware(['auth'])->group(function () {
+Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('cars/{car}/offers', [OfferController::class, 'store'])->name('cars.offers.store');
     Route::put('offers/{offer}', [OfferController::class, 'update'])->name('offers.update');
     Route::delete('offers/{offer}', [OfferController::class, 'destroy'])->name('offers.destroy');
@@ -79,7 +79,7 @@ Route::middleware(['auth'])->group(function () {
 });
 
 // Payments
-Route::middleware(['auth'])->group(function () {
+Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('cars/{car}/pay', [PaymentController::class, 'initialize'])->name('cars.pay');
     Route::post('cars/{car}/feature', [FeaturedPaymentController::class, 'initialize'])->name('cars.feature');
 });
@@ -89,7 +89,7 @@ Route::get('payment/featured/callback', [FeaturedPaymentController::class, 'call
 Route::post('payment/featured/webhook', [FeaturedPaymentController::class, 'webhook'])->name('featured.payment.webhook');
 
 // Ad Campaigns
-Route::middleware(['auth'])->group(function () {
+Route::middleware(['auth', 'verified'])->group(function () {
     Volt::route('my/ad-campaigns', 'my.ad-campaigns')->name('my.ad-campaigns');
     Route::post('ad-campaigns/{campaign}/pay', [AdCampaignController::class, 'initialize'])->name('ad-campaigns.pay');
 });
@@ -101,7 +101,7 @@ Route::get('ads/{campaign}/click', \App\Http\Controllers\AdClickController::clas
     ->name('ads.click');
 
 // Messages
-Route::middleware(['auth'])->group(function () {
+Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('messages', [MessageController::class, 'index'])->name('messages.index');
     Route::get('cars/{car}/messages', [MessageController::class, 'show'])->name('cars.messages.show');
     Route::get('cars/{car}/messages/poll', [MessageController::class, 'poll'])->middleware('throttle:120,1')->name('cars.messages.poll');
@@ -114,7 +114,7 @@ Route::middleware(['auth'])->group(function () {
 
 // Reports about a listing or a person (reviewed on /admin/reports).
 Route::post('reports', [\App\Http\Controllers\ReportController::class, 'store'])
-    ->middleware(['auth', 'throttle:10,1'])
+    ->middleware(['auth', 'verified', 'throttle:10,1'])
     ->name('reports.store');
 
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {

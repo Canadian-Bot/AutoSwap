@@ -3,18 +3,16 @@
 namespace App\Notifications;
 
 use App\Models\Car;
+use App\Notifications\Concerns\EmailsInBackground;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
-/** Tells a seller their paid featured request was approved (live for 30 days) or rejected (refund). */
-class FeaturedReviewed extends Notification
+/** Tells a seller their paid featured request was approved (live for 30 days) or declined (refund). */
+class FeaturedReviewed extends Notification implements ShouldQueue
 {
-    public function __construct(public Car $car, public bool $approved, public ?string $reason = null) {}
+    use EmailsInBackground;
 
-    /** @return array<int, string> */
-    public function via(object $notifiable): array
-    {
-        return ['database'];
-    }
+    public function __construct(public Car $car, public bool $approved, public ?string $reason = null) {}
 
     /** @return array<string, mixed> */
     public function toArray(object $notifiable): array

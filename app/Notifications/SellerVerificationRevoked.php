@@ -2,18 +2,16 @@
 
 namespace App\Notifications;
 
+use App\Notifications\Concerns\EmailsInBackground;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
 /** An admin removed the user's verified-seller status; their live and pending listings were taken down. */
-class SellerVerificationRevoked extends Notification
+class SellerVerificationRevoked extends Notification implements ShouldQueue
 {
-    public function __construct(public int $listingsTakenDown) {}
+    use EmailsInBackground;
 
-    /** @return array<int, string> */
-    public function via(object $notifiable): array
-    {
-        return ['database'];
-    }
+    public function __construct(public int $listingsTakenDown) {}
 
     /** @return array<string, mixed> */
     public function toArray(object $notifiable): array

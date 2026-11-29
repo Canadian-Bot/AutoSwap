@@ -3,18 +3,16 @@
 namespace App\Notifications;
 
 use App\Models\Car;
+use App\Notifications\Concerns\EmailsInBackground;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
-/** "Listing approved" / "Listing rejected: reason". Database channel only (no mail is configured). */
-class ListingReviewed extends Notification
+/** "Listing approved" / "Listing rejected: reason". In-app immediately, email in the background. */
+class ListingReviewed extends Notification implements ShouldQueue
 {
-    public function __construct(public Car $car, public bool $approved, public ?string $reason = null) {}
+    use EmailsInBackground;
 
-    /** @return array<int, string> */
-    public function via(object $notifiable): array
-    {
-        return ['database'];
-    }
+    public function __construct(public Car $car, public bool $approved, public ?string $reason = null) {}
 
     /** @return array<string, mixed> */
     public function toArray(object $notifiable): array

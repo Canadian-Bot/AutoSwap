@@ -3,24 +3,20 @@
 namespace App\Notifications;
 
 use App\Models\Message;
-use Illuminate\Bus\Queueable;
+use App\Notifications\Concerns\EmailsInBackground;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Str;
 
+/** New chat message. In-app immediately (it used to wait for a queue worker that never ran); email in the background. */
 class MessageReceived extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use EmailsInBackground;
 
     public function __construct(
         public Message $message
     ) {}
-
-    public function via(object $notifiable): array
-    {
-        return ['database', 'mail'];
-    }
 
     public function toMail(object $notifiable): MailMessage
     {

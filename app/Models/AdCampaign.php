@@ -97,12 +97,14 @@ class AdCampaign extends Model
             })
             ->where(function ($q) {
                 // Daily pacing: total spend stays under daily_budget × days run so far (start day counts as 1).
+                // "Today" comes from the app (app timezone) so the DB server's clock/timezone can't shift it.
                 // Works on SQLite (dev/tests) and MySQL.
+                $today = now()->toDateString();
                 $daysRun = $q->getConnection()->getDriverName() === 'sqlite'
-                    ? "(julianday(date('now', 'localtime')) - julianday(date(COALESCE(starts_at, date('now', 'localtime')))) + 1)"
-                    : '(DATEDIFF(CURDATE(), DATE(COALESCE(starts_at, CURDATE()))) + 1)';
+                    ? '(julianday(?) - julianday(date(COALESCE(starts_at, ?))) + 1)'
+                    : '(DATEDIFF(?, DATE(COALESCE(starts_at, ?))) + 1)';
 
-                $q->where('daily_budget', 0)->orWhereRaw("spent < daily_budget * {$daysRun}");
+                $q->where('daily_budget', 0)->orWhereRaw("spent < daily_budget * {$daysRun}", [$today, $today]);
             });
     }
 
