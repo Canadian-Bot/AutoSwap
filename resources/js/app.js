@@ -1,7 +1,11 @@
 import { heroSlider, registerAlpineComponents } from './alpine-components';
+import { pwaInstall } from './pwa';
 
 // Used as x-data="autoswapHeroSlider(count, intervalMs)" by the hero slider component.
 window.autoswapHeroSlider = heroSlider;
+
+// Used as x-data="pwaInstall()" by "Install the app" buttons (also registers the service worker).
+window.pwaInstall = pwaInstall;
 
 // Register the Alpine components exactly once. This bundle is a deferred module, so it normally runs
 // before Livewire starts Alpine (on DOMContentLoaded). If Alpine is already on the page we register

@@ -3,18 +3,16 @@
 namespace App\Notifications;
 
 use App\Models\SellerApplication;
+use App\Notifications\Concerns\EmailsInBackground;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
-/** "Seller application approved/rejected". Database channel only (no mail is configured). */
-class SellerApplicationReviewed extends Notification
+/** "Seller application approved/rejected". In-app immediately, email in the background. */
+class SellerApplicationReviewed extends Notification implements ShouldQueue
 {
-    public function __construct(public SellerApplication $application) {}
+    use EmailsInBackground;
 
-    /** @return array<int, string> */
-    public function via(object $notifiable): array
-    {
-        return ['database'];
-    }
+    public function __construct(public SellerApplication $application) {}
 
     /** @return array<string, mixed> */
     public function toArray(object $notifiable): array

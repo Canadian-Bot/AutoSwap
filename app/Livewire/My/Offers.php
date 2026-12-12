@@ -9,7 +9,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-#[Layout('components.layouts.app')]
+#[Layout('layouts.app')]
 #[Title('My Offers')]
 class Offers extends Component
 {
@@ -80,8 +80,8 @@ class Offers extends Component
             ->where('buyer_id', Auth::id())
             ->with([
                 'car.seller',
-                'car.coverPhoto',
-                'offeredCar.coverPhoto',
+                'car.coverImage',
+                'offeredCar.coverImage',
             ])
             ->latest();
 

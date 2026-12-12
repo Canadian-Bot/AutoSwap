@@ -11,7 +11,7 @@ class Payment extends Model
 {
     use HasFactory;
 
-    public const TYPES = ['deposit', 'full'];
+    public const TYPES = ['deposit', 'full', 'featured'];
     public const STATUSES = ['initialized', 'pending', 'success', 'failed', 'abandoned'];
 
     protected $fillable = [

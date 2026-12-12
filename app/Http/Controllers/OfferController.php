@@ -69,9 +69,13 @@ class OfferController extends Controller
         if ($data['type'] === 'purchase') {
             $maxOffer = $car->price * 2;
             if ($data['amount'] > $maxOffer) {
-                return back()->withErrors([
-                    'amount' => 'That is more than double the asking price. Please check the amount.',
-                ]);
+                return response()->json([
+                    'success' => false,
+                    'message' => 'That is more than double the asking price. Please check the amount.',
+                    'errors' => [
+                        'amount' => ['That is more than double the asking price. Please check the amount.'],
+                    ],
+                ], 422);
             }
         }
 
@@ -204,6 +208,70 @@ class OfferController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Offer withdrawn.',
+            'offer' => $offer->fresh(),
+        ]);
+    }
+
+    /**
+     * Buyer accepts a counter offer.
+     */
+    public function acceptCounter(Request $request, Offer $offer)
+    {
+        $user = Auth::user();
+
+        // Only the buyer can accept
+        abort_unless($offer->buyer_id === $user->id, 403, 'Only the buyer can accept this counter offer.');
+
+        // Can only accept countered offers
+        abort_unless($offer->isCountered(), 403, 'This offer has not been countered.');
+
+        $offer->update([
+            'status' => 'accepted',
+            'responded_at' => now(),
+        ]);
+
+        // If it's a swap, both cars become reserved
+        if ($offer->isSwap()) {
+            $offer->car->update(['status' => \App\Enums\CarStatus::Reserved]);
+            if ($offer->offeredCar) {
+                $offer->offeredCar->update(['status' => \App\Enums\CarStatus::Reserved]);
+            }
+        } else {
+            $offer->car->update(['status' => \App\Enums\CarStatus::Reserved]);
+        }
+
+        $offer->seller->notify(new OfferResponded($offer, $offer->car, 'accepted'));
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Counter offer accepted!',
+            'offer' => $offer->fresh(),
+        ]);
+    }
+
+    /**
+     * Buyer rejects a counter offer.
+     */
+    public function rejectCounter(Request $request, Offer $offer)
+    {
+        $user = Auth::user();
+
+        // Only the buyer can reject
+        abort_unless($offer->buyer_id === $user->id, 403, 'Only the buyer can reject this counter offer.');
+
+        // Can only reject countered offers
+        abort_unless($offer->isCountered(), 403, 'This offer has not been countered.');
+
+        $offer->update([
+            'status' => 'rejected',
+            'responded_at' => now(),
+        ]);
+
+        $offer->seller->notify(new OfferResponded($offer, $offer->car, 'rejected'));
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Counter offer rejected.',
             'offer' => $offer->fresh(),
         ]);
     }

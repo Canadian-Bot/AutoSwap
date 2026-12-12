@@ -7,6 +7,7 @@ use App\Models\Favorite;
 use App\Models\User;
 use App\Enums\CarStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Volt\Volt;
 use Tests\TestCase;
 
 class SavedCarsTest extends TestCase
@@ -23,9 +24,7 @@ class SavedCarsTest extends TestCase
         $user = User::factory()->create();
         $this->actingAs($user);
 
-        $response = $this->get('/my/saved');
-        $response->assertStatus(200);
-        $response->assertSee('Saved cars');
+        Volt::test('my.saved')->assertStatus(200)->assertSee('Saved cars');
     }
 
     public function test_saved_cars_shows_empty_state_when_no_favorites(): void
@@ -33,7 +32,7 @@ class SavedCarsTest extends TestCase
         $user = User::factory()->create();
         $this->actingAs($user);
 
-        $this->get('/my/saved')
+        Volt::test('my.saved')
             ->assertOk()
             ->assertSee('No saved cars yet')
             ->assertSee('Browse cars');
@@ -59,13 +58,9 @@ class SavedCarsTest extends TestCase
 
         $this->actingAs($user);
 
-        $response = $this->get('/my/saved');
-        $response->assertOk();
-
-        // Debug: dump the response content to see what's actually rendered
-        // $this->assertStringContainsString('2020 Toyota Camry', $response->getContent());
-
-        $response->assertSee('2020 Toyota Camry')
+        Volt::test('my.saved')
+            ->assertOk()
+            ->assertSee('2020 Toyota Camry')
             ->assertSee('₦15,000,000')
             ->assertSee('Lagos, Lagos');
     }
@@ -90,7 +85,7 @@ class SavedCarsTest extends TestCase
 
         $this->actingAs($user);
 
-        $this->get('/my/saved')
+        Volt::test('my.saved')
             ->assertOk()
             ->assertSee('33% drop since saved'); // (15-10)/15 = 33%
     }
@@ -229,7 +224,7 @@ class SavedCarsTest extends TestCase
 
         $this->actingAs($user);
 
-        $this->get('/my/saved')
+        Volt::test('my.saved')
             ->assertOk()
             ->assertSee('data-test="action-unsave"', false);
     }

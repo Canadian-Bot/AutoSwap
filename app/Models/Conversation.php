@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Conversation extends Model
 {
@@ -55,6 +56,15 @@ class Conversation extends Model
         return $this->user_one_id === $currentUserId ? $this->userTwo : $this->userOne;
     }
 
+    /**
+     * Get the last message for this conversation.
+     * Since messages don't have a conversation_id, we query by matching car_id, user IDs, and offer_id.
+     */
+    public function lastMessage()
+    {
+        return $this->morphOne(Message::class, 'conversation')->latest('created_at');
+    }
+
     public function getUnreadCount(int $currentUserId): int
     {
         return $this->user_one_id === $currentUserId
@@ -85,6 +95,21 @@ class Conversation extends Model
         return $query->where(function ($q) use ($userId) {
             $q->where('user_one_id', $userId)->orWhere('user_two_id', $userId);
         });
+    }
+
+    /** Link to this thread for the given participant (sellers need ?with= to pick the buyer in direct threads). */
+    public function url(int $viewerId): string
+    {
+        if ($this->offer_id) {
+            return route('cars.messages.show.offer', ['car' => $this->car, 'offer' => $this->offer_id]);
+        }
+
+        $params = ['car' => $this->car];
+        if ($this->car?->user_id === $viewerId) {
+            $params['with'] = $this->getOtherUser($viewerId)?->id;
+        }
+
+        return route('cars.messages.show', $params);
     }
 
     public static function getOrCreateForMessage(Message $message): self

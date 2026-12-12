@@ -30,7 +30,7 @@ use Livewire\WithFileUploads;
  * Every action re-checks authorisation in hydrate(), because Livewire actions are public endpoints.
  * user_id, status, featured and views are not properties here, so they can't be set from the browser.
  */
-new #[Layout('components.layouts.app')] #[Title('Sell your car')] class extends Component {
+new #[Layout('layouts.app')] #[Title('Sell your car')] class extends Component {
     use WithFileUploads;
 
     public const MIN_PHOTOS = 3;
@@ -116,7 +116,7 @@ new #[Layout('components.layouts.app')] #[Title('Sell your car')] class extends 
             return $this->redirectRoute('sell.start', navigate: true);
         }
 
-        $application = $user->latestSellerApplication();
+        $application = $user->getLatestSellerApplication();
         $this->state = (string) ($application->state ?? '');
         $this->city = (string) ($application->city ?? '');
     }

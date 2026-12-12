@@ -53,9 +53,13 @@ class Offer extends Model
         return $this->belongsTo(Car::class, 'offered_car_id');
     }
 
-    public function seller(): BelongsTo
+    /**
+     * The seller (owner of the car). A real relation (through cars) so it can be eager-loaded, which queued
+     * notifications need when they restore an offer; `$this->car->seller()` broke when car wasn't loaded.
+     */
+    public function seller(): \Illuminate\Database\Eloquent\Relations\HasOneThrough
     {
-        return $this->car->seller();
+        return $this->hasOneThrough(User::class, Car::class, 'id', 'id', 'car_id', 'user_id');
     }
 
     public function scopePending(Builder $query): Builder

@@ -113,6 +113,9 @@
                         <flux:switch wire:model.live="open_to_swap" label="Open to swap only" />
                         <flux:switch wire:model.live="price_drop" label="Price drops only" />
                     </div>
+
+                    <x-ad-slot placement="browse_sidebar" :context="['make' => $make, 'state' => $state]" variant="card"
+                               class="hidden lg:flex" wire:key="ad-side-{{ md5($make.$state) }}" />
                 </div>
 
                 <div class="flex gap-2 border-t border-zinc-200 px-5 py-4 lg:hidden dark:border-zinc-800">
@@ -199,6 +202,9 @@
                             @endif
                         </div>
                     @else
+                        {{-- Sponsored: keyword searches get the search-results slot, plain browsing the top banner. --}}
+                        <x-ad-slot :placement="$q !== '' ? 'search_results' : 'browse_top'" :context="['make' => $make, 'state' => $state]"
+                                   class="mb-6" wire:key="ad-{{ $q !== '' ? 'search' : 'top' }}-{{ md5($make.$state.$q) }}" />
                         <div class="group/results grid gap-6 sm:grid-cols-2 xl:grid-cols-3" :class="view === 'list' && 'sm:!grid-cols-1'" :data-view="view" data-test="results">
                             @foreach ($cars as $car)
                                 <x-car-card :car="$car" wire:key="car-{{ $car->id }}" />

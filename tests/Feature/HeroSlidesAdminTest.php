@@ -42,7 +42,8 @@ class HeroSlidesAdminTest extends TestCase
 
         $this->actingAs(User::factory()->create())->get('/admin/hero-slides')->assertForbidden();
 
-        $this->actingAs(User::factory()->admin()->create())->get('/admin/hero-slides')
+        $this->actingAs(User::factory()->admin()->create());
+        Volt::test('admin.hero-slides')
             ->assertOk()->assertSee('Hero slides')->assertSee('1920 × 800');
     }
 

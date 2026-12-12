@@ -92,6 +92,9 @@
                             @if ($seller?->isVerifiedSeller())
                                 <flux:badge size="sm" color="emerald" icon="check-badge">Verified seller</flux:badge>
                             @endif
+                            @if ($seller?->isKycVerified())
+                                <flux:badge size="sm" color="emerald" icon="shield-check">KYC Verified</flux:badge>
+                            @endif
                         </div>
 
                         <h1 class="mt-4 font-display text-2xl leading-tight font-bold text-zinc-900 dark:text-white">{{ $car->title }}</h1>
@@ -119,8 +122,11 @@
 
                     {{-- Seller --}}
                     @if ($seller)
+                        {{-- Keep PHP one-liners in this file: mixing one-line and block PHP directives confuses Blade's parser. --}}
+                        @php($sellerKind = $seller->latestSellerApplication()?->seller_type === 'dealer' ? 'Dealer' : 'Seller')
+                        @php($hasPhone = (bool) ($seller->phone ?: $seller->whatsapp))
                         <div class="rounded-3xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900" data-test="seller-card">
-                            <p class="text-xs font-semibold tracking-wider text-zinc-500 uppercase">Seller</p>
+                            <p class="text-xs font-semibold tracking-wider text-zinc-500 uppercase" data-test="seller-kind">{{ $sellerKind }}</p>
                             <div class="mt-3 flex items-center gap-3">
                                 <span class="flex size-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-600 to-brand-800 font-display font-bold text-white">{{ Str::upper(Str::substr($seller->initials(), 0, 2)) }}</span>
                                 <div class="min-w-0">
@@ -130,12 +136,39 @@
                                             <flux:icon.check-badge variant="mini" class="size-5 shrink-0 text-brand-600 dark:text-brand-400" />
                                             <span class="sr-only">Verified seller</span>
                                         @endif
+                                        @if ($seller->isKycVerified())
+                                            <flux:icon.shield-check variant="mini" class="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                            <span class="sr-only">KYC Verified</span>
+                                        @endif
                                     </p>
                                     <p class="text-xs text-zinc-500">Member since {{ $seller->created_at->format('M Y') }} · {{ $seller->active_listings_count }} active {{ Str::plural('listing', $seller->active_listings_count) }}</p>
                                 </div>
                             </div>
                             <div class="mt-4 grid gap-2">
-                                <flux:button href="{{ route('cars.index', ['seller' => $seller->id]) }}" size="sm" icon="squares-2x2">View all listings from this seller</flux:button>
+                                {{-- Call the seller/dealer directly: the number is fetched on tap, not printed in the page. --}}
+                                @if ($hasPhone && ! $isOwner)
+                                    <div x-data="{ phone: null, tel: null, loading: false, failed: false,
+                                                  async reveal() {
+                                                      this.loading = true; this.failed = false;
+                                                      try {
+                                                          const res = await fetch(@js(route('cars.phone', $car)), { headers: { Accept: 'application/json' } });
+                                                          if (! res.ok) throw new Error();
+                                                          ({ phone: this.phone, tel: this.tel } = await res.json());
+                                                      } catch (e) { this.failed = true; } finally { this.loading = false; }
+                                                  } }">
+                                        <button type="button" x-show="! phone" x-on:click="reveal()" :disabled="loading" data-test="show-phone"
+                                                class="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-70">
+                                            <flux:icon.phone variant="micro" class="size-4" />
+                                            <span x-text="loading ? 'Loading…' : 'Show phone number'">Show phone number</span>
+                                        </button>
+                                        <a x-show="phone" x-cloak :href="tel" data-test="call-seller"
+                                           class="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white transition hover:bg-brand-700">
+                                            <flux:icon.phone variant="micro" class="size-4" /> Call <span x-text="phone" class="font-mono"></span>
+                                        </a>
+                                        <p x-show="failed" x-cloak class="mt-1 text-center text-xs text-red-600">Couldn't load the number. Try again in a minute.</p>
+                                    </div>
+                                @endif
+                                <flux:button href="{{ route('cars.index', ['seller' => $seller->id]) }}" size="sm" icon="squares-2x2">View all listings from this {{ strtolower($sellerKind) }}</flux:button>
                                 @if ($whatsappSeller && ! $isOwner)
                                     <a href="{{ $whatsappSeller }}" target="_blank" rel="noopener" data-test="seller-whatsapp"
                                        class="inline-flex h-8 items-center justify-center gap-2 rounded-lg bg-[#25D366] px-3 text-sm font-semibold text-white transition hover:brightness-95 focus-visible:ring-2 focus-visible:ring-[#25D366]/50 focus-visible:outline-none">
@@ -144,8 +177,29 @@
                                     </a>
                                 @endif
                             </div>
+
+                            @if (session('report_status'))
+                                <p class="mt-4 rounded-xl bg-brand-50 p-3 text-sm text-brand-800 dark:bg-brand-400/10 dark:text-brand-300" role="status" data-test="report-thanks">{{ session('report_status') }}</p>
+                            @elseif (! $isOwner)
+                                <div class="mt-4 border-t border-zinc-100 pt-3 text-center dark:border-zinc-800">
+                                    @auth
+                                        <flux:modal.trigger name="report">
+                                            <button type="button" class="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-red-600 dark:hover:text-red-400" data-test="report-link">
+                                                <flux:icon.flag variant="micro" class="size-3.5" /> Report this listing or seller
+                                            </button>
+                                        </flux:modal.trigger>
+                                    @else
+                                        <a href="{{ $guestHref }}" class="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-red-600" data-test="report-link-guest">
+                                            <flux:icon.flag variant="micro" class="size-3.5" /> Log in to report this listing
+                                        </a>
+                                    @endauth
+                                </div>
+                            @endif
                         </div>
                     @endif
+
+                    <x-ad-slot placement="car_detail" variant="card"
+                               :context="['make' => $car->make, 'model' => $car->model, 'city' => $car->city, 'state' => $car->state, 'price' => intdiv($car->price, 100)]" />
                 </div>
             </aside>
 
@@ -252,6 +306,43 @@
 
     @if (auth()->check() && $canAct)
         @include('cars.partials.modals')
+
+        @if (auth()->check() && ! $isOwner && $seller)
+            <flux:modal name="report" class="w-full max-w-md" data-test="modal-report">
+                <form method="POST" action="{{ route('reports.store') }}" class="space-y-5"
+                      x-data="{ target: '{{ old('target_type', 'car') }}' }">
+                    @csrf
+                    <div>
+                        <flux:heading size="lg">Report a problem</flux:heading>
+                        <flux:subheading>Reports are private. Our team reviews every one.</flux:subheading>
+                    </div>
+
+                    <fieldset class="space-y-2">
+                        <legend class="mb-1 text-sm font-medium text-zinc-800 dark:text-white">What are you reporting?</legend>
+                        <label class="flex items-center gap-2 text-sm"><input type="radio" name="target_type" value="car" x-model="target" class="accent-brand-600"> This listing ({{ $car->title }})</label>
+                        <label class="flex items-center gap-2 text-sm"><input type="radio" name="target_type" value="user" x-model="target" class="accent-brand-600"> The seller ({{ $seller->name }})</label>
+                        <input type="hidden" name="target_id" :value="target === 'car' ? {{ $car->id }} : {{ $seller->id }}" value="{{ $car->id }}">
+                    </fieldset>
+
+                    <flux:select name="reason" label="Reason" required>
+                        @foreach (\App\Models\Report::REASONS as $value => $label)
+                            <flux:select.option value="{{ $value }}" :selected="old('reason') === $value">{{ $label }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                    <flux:textarea name="details" label="Details (optional)" rows="3" placeholder="What happened? Include anything that helps us check, e.g. the seller asked for payment outside AutoSwap.">{{ old('details') }}</flux:textarea>
+                    @error('details') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+
+                    <div class="flex justify-end gap-2">
+                        <flux:modal.close><flux:button variant="ghost">Cancel</flux:button></flux:modal.close>
+                        <flux:button type="submit" variant="danger" icon="flag">Send report</flux:button>
+                    </div>
+                </form>
+            </flux:modal>
+            @if ($errors->hasAny(['reason', 'details', 'target_type', 'target_id']))
+                {{-- Re-open the form after a failed submission so the error is visible. --}}
+                <div x-data x-init="$nextTick(() => $flux.modal('report').show())"></div>
+            @endif
+        @endif
     @endif
 
     {{-- Toast for "coming soon" actions --}}

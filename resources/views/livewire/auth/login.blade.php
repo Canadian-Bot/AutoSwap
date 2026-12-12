@@ -36,6 +36,15 @@ new #[Layout('components.layouts.auth')] class extends Component {
             ]);
         }
 
+        // Correct password, but the account is suspended: say so plainly instead of signing them in.
+        if (Auth::user()->isSuspended()) {
+            Auth::logout();
+
+            throw ValidationException::withMessages([
+                'email' => 'This account has been suspended. Contact support if you think this is a mistake.',
+            ]);
+        }
+
         RateLimiter::clear($this->throttleKey());
         Session::regenerate();
 

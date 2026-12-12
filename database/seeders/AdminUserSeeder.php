@@ -6,7 +6,11 @@ use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
-/** Demo administrator: admin@example.com / password. Safe to run repeatedly. */
+/**
+ * Demo super administrator: admin@example.com / password. Safe to run repeatedly.
+ * Super admin so the demo can manage other admins and the live chat widget.
+ * On a real server use: php artisan autoswap:super-admin you@example.com
+ */
 class AdminUserSeeder extends Seeder
 {
     public function run(): void
@@ -17,6 +21,10 @@ class AdminUserSeeder extends Seeder
             $admin->fill(['name' => 'AutoSwap Admin', 'password' => Hash::make('password')]);
         }
 
-        $admin->forceFill(['is_admin' => true, 'email_verified_at' => $admin->email_verified_at ?? now()])->save();
+        $admin->forceFill([
+            'is_admin' => true,
+            'role' => User::ROLE_SUPER_ADMIN,
+            'email_verified_at' => $admin->email_verified_at ?? now(),
+        ])->save();
     }
 }

@@ -10,7 +10,7 @@ const digits = (v) => parseInt(String(v || '').replace(/\D/g, '') || '0', 10);
 const comingSoon = (el, modal, message) => {
     if (modal) document.dispatchEvent(new CustomEvent('modal-close', { detail: { name: modal } }));
     el.dispatchEvent(new CustomEvent('notify', { bubbles: true, detail: { message } }));
-});
+};
 
 const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
 const apiPost = async (url, data) => {

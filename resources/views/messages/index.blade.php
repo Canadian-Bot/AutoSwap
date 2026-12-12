@@ -1,9 +1,9 @@
-@extends('components.layouts.app')
+@extends('layouts.app')
 
 @section('title', 'Messages')
 
 @section('content')
-<div class="mx-auto w-full max-w-4xl space-y-6">
+<div class="mx-auto w-full max-w-4xl space-y-6 p-4 sm:p-6">
     <div>
         <flux:heading size="xl" level="1">Messages</flux:heading>
         <flux:subheading>Your conversations with buyers and sellers.</flux:subheading>
@@ -26,7 +26,7 @@
                     </div>
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
-                            <a href="{{ route('cars.messages.show', [$conversation->car, 'offer' => $conversation->offer_id]) }}" class="font-display font-semibold text-zinc-900 hover:text-brand-700 hover:underline dark:text-white">
+                            <a href="{{ $conversation->url(auth()->id()) }}" class="font-display font-semibold text-zinc-900 hover:text-brand-700 hover:underline dark:text-white">
                                 {{ $conversation->car->title }}
                             </a>
                             @if ($conversation->offer)
@@ -45,8 +45,7 @@
                             </span>
                         @endif
                     </div>
-                    <a href="{{ route('cars.messages.show', [$conversation->car, 'offer' => $conversation->offer_id]) }}"
-                       class="flux:button size="sm" variant="outline" icon="arrow-right">Open</a>
+                    <flux:button size="sm" icon-trailing="arrow-right" :href="$conversation->url(auth()->id())" data-test="open-conversation">Open</flux:button>
                 </li>
             @endforeach
         </ul>

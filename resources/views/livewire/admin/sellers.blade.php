@@ -16,8 +16,9 @@ new #[Layout('components.layouts.admin')] #[Title('Sellers')] class extends Comp
     public const REVOKED_REASON = 'Seller verification was revoked. Contact support.';
 
     public ?int $rejectingId = null;
-
+    public ?int $kycReviewingId = null;
     public string $note = '';
+    public string $kycAction = ''; // approve | reject | resubmit
 
     /** Runs on every request (including Livewire updates), not only the first page load. */
     public function boot(): void
@@ -35,6 +36,7 @@ new #[Layout('components.layouts.admin')] #[Title('Sellers')] class extends Comp
                 ->withCount(['cars as live_count' => fn ($q) => $q->publiclyVisible()])
                 ->orderByDesc('verified_at')->get(),
             'rejecting' => $this->rejectingId ? SellerApplication::with('user')->find($this->rejectingId) : null,
+            'kycReviewing' => $this->kycReviewingId ? SellerApplication::with('user')->find($this->kycReviewingId) : null,
         ];
     }
 
@@ -58,7 +60,7 @@ new #[Layout('components.layouts.admin')] #[Title('Sellers')] class extends Comp
         });
 
         $application->user->notify(new SellerApplicationReviewed($application));
-        session()->flash('status', "{$application->user->name} is now a verified seller.");
+        \App\Support\AdminLog::flash('seller.approved', $application->user, "{$application->user->name} is now a verified seller.");
     }
 
     public function startReject(int $id): void
@@ -91,7 +93,57 @@ new #[Layout('components.layouts.admin')] #[Title('Sellers')] class extends Comp
 
         $this->reset('rejectingId', 'note');
         $this->modal('reject-seller')->close();
-        session()->flash('status', "Application from {$application->user->name} rejected.");
+        \App\Support\AdminLog::flash('seller.rejected', $application->user, "Application from {$application->user->name} rejected.", ['note' => $application->admin_note]);
+    }
+
+    public function startKycReview(int $id): void
+    {
+        $this->kycReviewingId = SellerApplication::findOrFail($id)->id;
+        $this->kycAction = '';
+        $this->note = '';
+        $this->resetValidation();
+        $this->modal('kyc-review')->show();
+    }
+
+    public function submitKycReview(): void
+    {
+        $this->validate([
+            'kycAction' => ['required', 'in:approve,reject,resubmit'],
+            'note' => ['required_if:kycAction,reject,resubmit', 'string', 'min:5', 'max:500'],
+        ], [
+            'kycAction.required' => 'Choose an action.',
+            'note.required_if' => 'Tell the applicant why, so they can fix it.',
+        ]);
+
+        $application = SellerApplication::with('user')->findOrFail($this->kycReviewingId);
+
+        if (! $application->isPending()) {
+            return;
+        }
+
+        DB::transaction(function () use ($application) {
+            $application->kyc_status = match ($this->kycAction) {
+                'approve' => SellerApplication::KYC_VERIFIED,
+                'reject' => SellerApplication::KYC_REJECTED,
+                'resubmit' => SellerApplication::KYC_RESUBMIT,
+            };
+            $application->kyc_admin_note = trim($this->note);
+            $application->kyc_reviewed_by = auth()->id();
+            $application->kyc_reviewed_at = now();
+            $application->save();
+
+            // If KYC is approved and application is approved, the seller gets verified
+            if ($application->kyc_status === SellerApplication::KYC_VERIFIED
+                && $application->status === SellerApplication::APPROVED) {
+                $application->user->forceFill(['verified_at' => now()])->save();
+            }
+        });
+
+        $application->user->notify(new SellerApplicationReviewed($application));
+
+        $this->reset('kycReviewingId', 'kycAction', 'note');
+        $this->modal('kyc-review')->close();
+        \App\Support\AdminLog::flash('seller.kyc_reviewed', $application->user, "KYC review completed for {$application->user->name}.", ['kyc_status' => $application->kyc_status]);
     }
 
     public function revoke(int $userId): void
@@ -112,7 +164,7 @@ new #[Layout('components.layouts.admin')] #[Title('Sellers')] class extends Comp
         });
 
         $user->notify(new SellerVerificationRevoked($takenDown));
-        session()->flash('status', "Verification removed from {$user->name}. {$takenDown} ".\Illuminate\Support\Str::plural('listing', $takenDown).' taken down.');
+        \App\Support\AdminLog::flash('seller.revoked', $user, "Verification removed from {$user->name}. {$takenDown} ".\Illuminate\Support\Str::plural('listing', $takenDown).' taken down.');
     }
 }; ?>
 
@@ -123,7 +175,7 @@ new #[Layout('components.layouts.admin')] #[Title('Sellers')] class extends Comp
     </div>
 
     @if (session('status'))
-        <flux:callout variant="success" icon="check-circle" heading="{{ session('status') }}" data-test="admin-flash" />
+        <flux:callout variant="success" icon="check-circle" :heading="session('status')" data-test="admin-flash" />
     @endif
 
     <section aria-labelledby="pending-apps">
@@ -154,6 +206,20 @@ new #[Layout('components.layouts.admin')] #[Title('Sellers')] class extends Comp
                         </dl>
                         @if ($app->about)
                             <p class="mt-3 rounded-xl bg-zinc-50 p-3 text-sm text-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-300">{{ $app->about }}</p>
+                        @endif
+                        {{-- KYC Documents --}}
+                        @if ($app->hasKycDocuments())
+                            <div class="mt-4 p-4 rounded-xl bg-amber-50 border border-amber-200 dark:bg-amber-900/20 dark:border-amber-800">
+                                <p class="font-medium text-amber-900 dark:text-amber-200 mb-2">KYC Documents uploaded:</p>
+                                <div class="flex flex-wrap gap-2">
+                                    @foreach ($app->getKycDocumentUrls() as $type => $url)
+                                        <a href="{{ $url }}" target="_blank" class="text-sm text-amber-700 dark:text-amber-300 underline hover:text-amber-900 dark:hover:text-amber-100">
+                                            {{ ucfirst(str_replace('_', ' ', $type)) }}
+                                        </a>
+                                    @endforeach
+                                </div>
+                                <flux:button size="sm" variant="outline" icon="identification" wire:click="startKycReview({{ $app->id }})" class="mt-2">Review KYC</flux:button>
+                            </div>
                         @endif
                         <div class="mt-4 flex gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">
                             <flux:button size="sm" variant="primary" icon="check" wire:click="approve({{ $app->id }})" data-test="approve-app-{{ $app->id }}">Approve</flux:button>
@@ -216,6 +282,51 @@ new #[Layout('components.layouts.admin')] #[Title('Sellers')] class extends Comp
             <div class="flex justify-end gap-2">
                 <flux:modal.close><flux:button variant="ghost">Cancel</flux:button></flux:modal.close>
                 <flux:button type="submit" variant="danger">Reject</flux:button>
+            </div>
+        </form>
+    </flux:modal>
+
+    <flux:modal name="kyc-review" class="w-full max-w-lg">
+        <form wire:submit="submitKycReview" class="space-y-5">
+            <div>
+                <flux:heading size="lg">Review KYC documents</flux:heading>
+                <flux:subheading>{{ $kycReviewing?->user?->name }}'s identity verification.</flux:subheading>
+            </div>
+
+            @if ($kycReviewing && $kycReviewing->hasKycDocuments())
+                <div class="space-y-4">
+                    @foreach ($kycReviewing->getKycDocumentUrls() as $type => $url)
+                        <div class="flex items-center gap-4 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/50">
+                            <div class="w-16 h-16 shrink-0 rounded-lg bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+                                <img src="{{ $url }}" alt="{{ $type }}" class="w-full h-full object-cover">
+                            </div>
+                            <div>
+                                <p class="font-medium text-zinc-900 dark:text-white">{{ ucfirst(str_replace('_', ' ', $type)) }}</p>
+                                <a href="{{ $url }}" target="_blank" class="text-sm text-brand-600 hover:underline">View full size</a>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <p class="text-zinc-600 dark:text-zinc-400">No KYC documents uploaded.</p>
+            @endif
+
+            <div class="space-y-2">
+                <flux:radio.group wire:model="kycAction" label="Action" variant="cards" class="grid gap-3">
+                    <flux:radio value="approve" label="Approve" description="Documents are valid. Seller will be verified if application is also approved." />
+                    <flux:radio value="reject" label="Reject" description="Documents are invalid. Seller will be notified with your note." />
+                    <flux:radio value="resubmit" label="Require Resubmit" description="Documents need changes. Seller will be asked to upload new ones." />
+                </flux:radio.group>
+
+                <flux:textarea wire:model="note" label="Note to the applicant" rows="3" placeholder="Explain your decision..." />
+                @error('note')
+                    <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div class="flex justify-end gap-2">
+                <flux:modal.close><flux:button variant="ghost">Cancel</flux:button></flux:modal.close>
+                <flux:button type="submit" variant="primary">Submit Review</flux:button>
             </div>
         </form>
     </flux:modal>

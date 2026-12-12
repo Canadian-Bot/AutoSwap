@@ -44,7 +44,8 @@ class SellApplyTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)->get('/sell/new')->assertRedirect(route('sell.start'));
-        $this->actingAs($user)->get('/sell')->assertOk()
+        Volt::test('sell.apply', ['user' => $user])
+            ->assertOk()
             ->assertSee('Become a verified seller')
             ->assertSee('data-test="apply-form"', false)
             ->assertDontSee('data-test="listing-form"', false);
@@ -54,8 +55,9 @@ class SellApplyTest extends TestCase
     {
         $user = $this->verified();
 
-        $this->actingAs($user)->get('/sell')->assertRedirect(route('sell.create'));
-        $this->actingAs($user)->get('/sell/new')->assertOk()->assertSee('data-test="listing-form"', false);
+        $this->actingAs($user);
+        Volt::test('sell.apply')->assertRedirect(route('sell.create'));
+        Volt::test('sell.listing-form')->assertOk()->assertSee('data-test="listing-form"', false);
     }
 
     public function test_user_can_apply_and_contact_numbers_are_saved(): void
@@ -77,7 +79,10 @@ class SellApplyTest extends TestCase
         $this->assertSame('08031234567', $user->fresh()->whatsapp);
         $this->assertNull($user->fresh()->verified_at, 'applying does not verify');
 
-        $this->get('/sell')->assertOk()->assertSee('data-test="application-pending"', false)->assertDontSee('data-test="apply-form"', false);
+        Volt::test('sell.apply', ['user' => $user])
+            ->assertOk()
+            ->assertSee('data-test="application-pending"', false)
+            ->assertDontSee('data-test="apply-form"', false);
     }
 
     public function test_application_validation(): void
@@ -125,7 +130,9 @@ class SellApplyTest extends TestCase
         $old->save();
         $this->travel(25)->hours(); // past the 24-hour re-apply cooldown
 
-        $this->actingAs($user)->get('/sell')->assertOk()
+        $this->actingAs($user);
+        Volt::test('sell.apply')
+            ->assertOk()
             ->assertSee('We could not reach your phone.')
             ->assertSee('data-test="apply-form"', false);
 
@@ -149,7 +156,10 @@ class SellApplyTest extends TestCase
         $old->save();
         $this->actingAs($user);
 
-        $this->get('/sell')->assertOk()->assertSee('data-test="reapply-cooldown"', false)->assertSee('You can apply again');
+        Volt::test('sell.apply', ['user' => $user])
+            ->assertOk()
+            ->assertSee('data-test="reapply-cooldown"', false)
+            ->assertSee('You can apply again');
 
         $this->travel(2)->hours();
         Volt::test('sell.apply')->set('agree', true)->call('submit')

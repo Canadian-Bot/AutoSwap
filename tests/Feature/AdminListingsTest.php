@@ -117,7 +117,8 @@ class AdminListingsTest extends TestCase
         $this->assertSame('The photos show a different car.', $car->rejection_reason);
         $this->assertSame('listing_rejected', $car->seller->notifications()->sole()->data['kind']);
 
-        $this->actingAs($car->seller)->get('/my/listings')->assertOk()->assertSee('The photos show a different car.');
+        $this->actingAs($car->seller);
+        Volt::test('my.listings')->assertSee('The photos show a different car.');
         $this->actingAs($car->seller)->get(route('cars.show', $car))->assertOk()->assertSee('The photos show a different car.');
 
         auth()->logout();

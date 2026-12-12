@@ -1,9 +1,11 @@
 <x-layouts.public>
     {{-- 1. Find a car --}}
     @include('home.hero')
+    <x-ad-slot placement="home_hero" wrap="mx-auto mt-8 max-w-7xl px-4 sm:px-6 lg:px-8" />
     @include('home.recently-viewed')
     @include('home.browse-makes')
     @include('home.featured')
+    <x-ad-slot placement="home_sidebar" wrap="mx-auto my-8 max-w-7xl px-4 sm:px-6 lg:px-8" />
     @include('home.shop-by')
     @include('home.price-drops')
 
