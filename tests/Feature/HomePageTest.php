@@ -38,7 +38,7 @@ class HomePageTest extends TestCase
             ->assertSee('Secure payments by Paystack')
             ->assertSee('How it works')
             ->assertSee('Create alert')
-            ->assertSee('The AutoSwap mobile app')
+            ->assertSee('Get the AutoSwap app')
             ->assertDontSee('data-test="recently-viewed"', false);
     }
 

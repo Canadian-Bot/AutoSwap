@@ -18,6 +18,11 @@ use Livewire\Volt\Volt;
 
 Route::get('/', HomeController::class)->name('home');
 
+// SEO + installable app
+Route::get('sitemap.xml', [\App\Http\Controllers\SeoController::class, 'sitemap'])->name('sitemap');
+Route::get('robots.txt', [\App\Http\Controllers\SeoController::class, 'robots'])->name('robots');
+Route::view('offline', 'offline')->name('offline');
+
 Route::get('cars', CarBrowse::class)->name('cars.index');
 Route::get('cars/{car:slug}', [CarController::class, 'show'])->name('cars.show');
 Route::get('cars/{car:slug}/phone', \App\Http\Controllers\SellerPhoneController::class)
