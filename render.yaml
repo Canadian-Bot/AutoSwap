@@ -1,0 +1,176 @@
+# AutoSwap Render Deployment (Native Build - No Docker)
+# Simpler for free tier testing
+# Deploy: connect repo at https://dashboard.render.com -> New -> Blueprint
+
+services:
+  # ==========================================
+  # PostgreSQL Database (Free 90 days, then $7/mo)
+  # ==========================================
+  - type: pserv
+    name: autoswap-db
+    plan: free
+    region: oregon
+    databaseName: autoswap
+    user: autoswap
+
+  # ==========================================
+  # Laravel Web Service (Free tier - spins down after 15 min)
+  # ==========================================
+  - type: web
+    name: autoswap-web
+    plan: free
+    region: oregon
+    runtime: php
+    buildCommand: ./render-build.sh
+    startCommand: ./render-start.sh
+    envVars:
+      # App
+      - key: APP_NAME
+        value: AutoSwap
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: APP_URL
+        fromService:
+          name: autoswap-web
+          type: web
+          property: host
+      - key: APP_KEY
+        generateValue: true
+      - key: LOG_CHANNEL
+        value: stack
+      - key: LOG_LEVEL
+        value: error
+      - key: BCRYPT_ROUNDS
+        value: "12"
+
+      # Database (auto-linked)
+      - key: DB_CONNECTION
+        value: pgsql
+      - key: DB_HOST
+        fromDatabase:
+          name: autoswap-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: autoswap-db
+          property: port
+      - key: DB_DATABASE
+        fromDatabase:
+          name: autoswap-db
+          property: databaseName
+      - key: DB_USERNAME
+        fromDatabase:
+          name: autoswap-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: autoswap-db
+          property: password
+
+      # Session & Cache (database for free tier)
+      - key: SESSION_DRIVER
+        value: database
+      - key: SESSION_LIFETIME
+        value: "120"
+      - key: SESSION_ENCRYPT
+        value: "true"
+      - key: SESSION_SECURE_COOKIE
+        value: "true"
+      - key: CACHE_STORE
+        value: database
+      - key: QUEUE_CONNECTION
+        value: database
+
+      # File Storage (ephemeral on free tier)
+      - key: FILESYSTEM_DISK
+        value: local
+
+      # Mail (configure in Render dashboard)
+      - key: MAIL_MAILER
+        value: smtp
+      - key: MAIL_HOST
+        value: smtp.sendgrid.net
+      - key: MAIL_PORT
+        value: "587"
+      - key: MAIL_USERNAME
+        value: apikey
+      - key: MAIL_PASSWORD
+        sync: false
+      - key: MAIL_FROM_ADDRESS
+        value: noreply@autoswap.ng
+      - key: MAIL_FROM_NAME
+        value: AutoSwap
+
+      # AWS S3 (for production - set in dashboard)
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_DEFAULT_REGION
+        value: us-east-1
+      - key: AWS_BUCKET
+        sync: false
+
+      # Paystack (set in dashboard)
+      - key: PAYSTACK_PUBLIC_KEY
+        sync: false
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: PAYSTACK_BASE_URL
+        value: https://api.paystack.co
+      - key: PAYSTACK_DEPOSIT_PERCENT
+        value: "10"
+
+      # App Settings (set in dashboard)
+      - key: AUTOSWAP_WHATSAPP
+        sync: false
+      - key: AUTOSWAP_SUPPORT_EMAIL
+        sync: false
+      - key: AUTOSWAP_SUPPORT_PHONE
+        sync: false
+      - key: AUTOSWAP_FEATURED_PRICE
+        value: "50000"
+      - key: AUTOSWAP_AD_COST_PER_CLICK
+        value: "100"
+      - key: AUTOSWAP_HERO_INTERVAL
+        value: "6"
+
+      # Vite
+      - key: VITE_APP_NAME
+        value: AutoSwap
+
+    # Health check
+    healthCheckPath: /up
+
+    # Pre-deploy (runs before each deploy)
+    preDeployCommand: php artisan migrate --force --isolated
+
+    # Scaling
+    numInstances: 1
+
+  # ==========================================
+  # Queue Worker (PAID - Starter $7/mo)
+  # ==========================================
+  # Uncomment when upgrading:
+  # - type: worker
+  #   name: autoswap-queue
+  #   plan: starter
+  #   runtime: php
+  #   buildCommand: ./render-build.sh
+  #   startCommand: php artisan queue:work database --sleep=3 --tries=3 --max-time=3600
+  #   envVars: (same as web)
+
+  # ==========================================
+  # Scheduler (PAID - Starter $7/mo)
+  # ==========================================
+  # Uncomment when upgrading:
+  # - type: cron
+  #   name: autoswap-scheduler
+  #   plan: starter
+  #   schedule: "* * * * *"
+  #   runtime: php
+  #   buildCommand: ./render-build.sh
+  #   startCommand: php artisan schedule:run
+  #   envVars: (same as web)
